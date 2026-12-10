@@ -25,6 +25,7 @@ import {
   COURSE_COLOR_KEYS,
   COURSE_COLORS,
   CourseColorKey,
+  extractCourseCode,
 } from "@/lib/courseColors";
 import {
   formatDisplayDate,
@@ -54,13 +55,29 @@ export default function ReviewBriefPage() {
   useEffect(() => {
     const loaded = loadReviewDraftSession();
     Promise.resolve().then(() => {
-      if (loaded) {
-        setDraft(loaded);
-      } else {
-        setDraft(buildBlankManualDraft(getTodayMY()));
+      const baseDraft = loaded ?? buildBlankManualDraft(getTodayMY());
+      // Gap #5: Auto-inherit custom subject color from Timetable classes when creating a new plan
+      if (!baseDraft.planId && timetableEnv?.data.classes.length) {
+        const targetCodes = [
+          extractCourseCode(baseDraft.title),
+          baseDraft.data.shortLabel
+            ? extractCourseCode(baseDraft.data.shortLabel)
+            : "",
+        ].filter(Boolean);
+        const matchedClass = timetableEnv.data.classes.find(
+          (c) => c.color && targetCodes.includes(extractCourseCode(c.name))
+        );
+        if (matchedClass?.color && matchedClass.color !== baseDraft.data.color) {
+          setDraft({
+            ...baseDraft,
+            data: { ...baseDraft.data, color: matchedClass.color },
+          });
+          return;
+        }
       }
+      setDraft(baseDraft);
     });
-  }, []);
+  }, [timetableEnv]);
 
   function updateDraft(next: PlanReviewDraft) {
     setDraft(next);

@@ -1,11 +1,15 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
-import Link from "next/link";
-import { Check, ChevronLeft, ChevronRight, Play, X } from "lucide-react";
+import React, { useMemo, useRef, useState } from "react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { toast } from "sonner";
 import { useLapang } from "@/components/providers/lapang-provider";
-import { COURSE_COLORS, CourseColorToken } from "@/lib/courseColors";
+import {
+  ScheduleBottomSheet,
+  ScheduleSheetItem,
+} from "@/components/schedule-sheet";
+import { SlidingSegmented } from "@/components/sliding-segmented";
+import { COURSE_COLORS, pickCourseColor } from "@/lib/courseColors";
 import {
   addDays,
   formatDisplayDate,
@@ -13,51 +17,55 @@ import {
   getNowTimeMY,
   getTodayMY,
   getWeekdayIndex,
+  WeekdayIndex,
 } from "@/lib/dates";
 import { computeDayFreeBlocks } from "@/lib/schedule/freeTime";
-import { pullNextSessionIntoGap } from "@/lib/schedule/move";
 import { collectReservedSlotsFromPlans } from "@/lib/schedule/multiPlan";
-import { durationHours, timeToMinutes } from "@/lib/schedule/time";
+import {
+  durationHours,
+  minutesToTime,
+  timeToMinutes,
+} from "@/lib/schedule/time";
 import { DEFAULT_TIMETABLE_DATA } from "@/lib/schedule/types";
 
 const SHORT_WD = ["M", "T", "W", "T", "F", "S", "S"] as const;
 const GRID_HOURS = [8, 10, 12, 14, 16, 18, 20, 22] as const;
-const PX_PER_HOUR = 34; // 14 hours (08:00..22:00) = 476px
-
-interface SelectedSessionInfo {
-  planId: string;
-  planTitle: string;
-  shortLabel: string;
-  color: CourseColorToken;
-  stepId: string;
-  stepTitle: string;
-  sessionId: string;
-  date: string;
-  start: string;
-  end: string;
-  done: boolean;
-}
+const PX_PER_HOUR = 34;
 
 export default function WeekPage() {
-  const {
-    timetableEnv,
-    plans,
-    isReady,
-    toggleSessionDone,
-    saveAllPlans,
-  } = useLapang();
+  const { timetableEnv, plans, isReady, moveStudySession, moveFixedClass } =
+    useLapang();
 
   const today = getTodayMY();
   const now = getNowTimeMY();
 
   const [anchorDate, setAnchorDate] = useState<string>(today);
   const [spanMode, setSpanMode] = useState<"3d" | "7d">("3d");
-  const [selectedSession, setSelectedSession] =
-    useState<SelectedSessionInfo | null>(null);
+  const [sheetItem, setSheetItem] = useState<ScheduleSheetItem | null>(null);
+  const gridRef = useRef<HTMLDivElement | null>(null);
+  const [dragState, setDragState] = useState<{
+    kind: "class" | "session";
+    id: string;
+    pointerId: number;
+    startClientX: number;
+    startClientY: number;
+    colWidth: number;
+    origColIdx: number;
+    origDate: string;
+    origDay: WeekdayIndex;
+    origStartMin: number;
+    origEndMin: number;
+    deltaCols: number;
+    deltaMin: number;
+    moved: boolean;
+    label: string;
+    planId?: string;
+    stepId?: string;
+    sessionId?: string;
+  } | null>(null);
 
   const tt = timetableEnv?.data ?? DEFAULT_TIMETABLE_DATA;
 
-  // Compute Monday..Sunday week strip around anchorDate
   const weekMonday = useMemo(() => {
     const wd = getWeekdayIndex(anchorDate);
     return addDays(anchorDate, -wd);
@@ -68,13 +76,11 @@ export default function WeekPage() {
     [weekMonday]
   );
 
-  // Visible columns: 3 days starting at anchorDate (clamped inside week or starting from anchorDate) or all 7 days
   const visibleDates = useMemo(() => {
     if (spanMode === "7d") return weekDates;
     return [anchorDate, addDays(anchorDate, 1), addDays(anchorDate, 2)];
   }, [spanMode, weekDates, anchorDate]);
 
-  // Due dates set across all plans for Amber dot indicators
   const dueDateSet = useMemo(() => {
     const s = new Set<string>();
     for (const p of plans) {
@@ -90,7 +96,6 @@ export default function WeekPage() {
     [plans]
   );
 
-  // Weekly stats across weekDates
   const weekStats = useMemo(() => {
     let slottedHrs = 0;
     for (const p of plans) {
@@ -122,37 +127,164 @@ export default function WeekPage() {
     };
   }, [plans, weekDates, today, now, tt, reservedSlots]);
 
-  async function handlePullIntoCellGap(
-    gapDate: string,
-    gapStart: string,
-    gapEnd: string
-  ) {
-    const pulled = pullNextSessionIntoGap({
-      plans,
-      timetable: tt,
-      gapDate,
-      gapStart,
-      gapEnd,
-      today,
-      now,
-    });
-    if (!pulled) {
-      toast.info("No upcoming sessions eligible to pull into this gap.");
-      return;
-    }
-    await saveAllPlans(pulled.updatedPlans);
-    toast.success(
-      `Pulled "${pulled.pulledTitle}" into ${formatDisplayDate(gapDate)} ${formatDisplayTime(pulled.placedStart)}`
-    );
-  }
-
   if (!isReady) {
-    return <div className="h-96 rounded-2xl border border-line bg-surface" />;
+    return (
+      <div className="h-96 animate-pulse rounded-2xl border border-line bg-surface" />
+    );
   }
 
   const nowMin = timeToMinutes(now);
   const showNowLine = nowMin >= 8 * 60 && nowMin <= 22 * 60;
   const nowTopPx = ((nowMin - 8 * 60) / 60) * PX_PER_HOUR;
+
+  function beginWeekDrag(
+    e: React.PointerEvent<HTMLButtonElement>,
+    info: {
+      kind: "class" | "session";
+      id: string;
+      colIdx: number;
+      date: string;
+      day: WeekdayIndex;
+      start: string;
+      end: string;
+      label: string;
+      planId?: string;
+      stepId?: string;
+      sessionId?: string;
+    }
+  ) {
+    if (e.button !== 0) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const gridW = gridRef.current?.getBoundingClientRect().width ?? 340;
+    const colWidth = Math.max(40, (gridW - 46) / visibleDates.length);
+
+    setDragState({
+      kind: info.kind,
+      id: info.id,
+      pointerId: e.pointerId,
+      startClientX: e.clientX,
+      startClientY: e.clientY,
+      colWidth,
+      origColIdx: info.colIdx,
+      origDate: info.date,
+      origDay: info.day,
+      origStartMin: timeToMinutes(info.start),
+      origEndMin: timeToMinutes(info.end),
+      deltaCols: 0,
+      deltaMin: 0,
+      moved: false,
+      label: info.label,
+      planId: info.planId,
+      stepId: info.stepId,
+      sessionId: info.sessionId,
+    });
+  }
+
+  function updateWeekDrag(e: React.PointerEvent<HTMLButtonElement>) {
+    if (!dragState || dragState.pointerId !== e.pointerId) return;
+    const rawDx = e.clientX - dragState.startClientX;
+    const rawDy = e.clientY - dragState.startClientY;
+    const isMoved =
+      dragState.moved || Math.abs(rawDx) >= 6 || Math.abs(rawDy) >= 6;
+    if (!isMoved) return;
+
+    const rawCols = Math.round(rawDx / dragState.colWidth);
+    const minCols = -dragState.origColIdx;
+    const maxCols = visibleDates.length - 1 - dragState.origColIdx;
+    const clampedCols = Math.max(minCols, Math.min(maxCols, rawCols));
+
+    const rawDeltaMin = Math.round((rawDy / PX_PER_HOUR) * 4) * 15;
+    const minDelta = 8 * 60 - dragState.origStartMin;
+    const maxDelta = 22 * 60 - dragState.origEndMin;
+    const clampedDelta = Math.max(minDelta, Math.min(maxDelta, rawDeltaMin));
+
+    if (
+      clampedCols !== dragState.deltaCols ||
+      clampedDelta !== dragState.deltaMin ||
+      !dragState.moved
+    ) {
+      setDragState((prev) =>
+        prev
+          ? {
+              ...prev,
+              deltaCols: clampedCols,
+              deltaMin: clampedDelta,
+              moved: true,
+            }
+          : null
+      );
+    }
+  }
+
+  async function finishWeekDrag(
+    e: React.PointerEvent<HTMLButtonElement>,
+    onTap: () => void
+  ) {
+    if (!dragState || dragState.pointerId !== e.pointerId) return;
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+    const snap = dragState;
+    setDragState(null);
+
+    if (!snap.moved || (snap.deltaCols === 0 && snap.deltaMin === 0)) {
+      if (!snap.moved) onTap();
+      return;
+    }
+
+    const targetDate =
+      visibleDates[snap.origColIdx + snap.deltaCols] ?? snap.origDate;
+    const targetDay = getWeekdayIndex(targetDate);
+    const newStart = minutesToTime(snap.origStartMin + snap.deltaMin);
+    const newEnd = minutesToTime(snap.origEndMin + snap.deltaMin);
+    const oldStart = minutesToTime(snap.origStartMin);
+    const oldEnd = minutesToTime(snap.origEndMin);
+
+    if (snap.kind === "class") {
+      await moveFixedClass(snap.id, {
+        day: targetDay,
+        start: newStart,
+        end: newEnd,
+      });
+      toast.success(
+        `Moved "${snap.label}" to ${formatDisplayDate(targetDate)} · ${formatDisplayTime(newStart)}`,
+        {
+          action: {
+            label: "Undo",
+            onClick: () => {
+              void moveFixedClass(snap.id, {
+                day: snap.origDay,
+                start: oldStart,
+                end: oldEnd,
+              });
+            },
+          },
+        }
+      );
+    } else if (snap.planId && snap.stepId && snap.sessionId) {
+      const { planId, stepId, sessionId } = snap;
+      await moveStudySession(planId, stepId, sessionId, {
+        date: targetDate,
+        start: newStart,
+        end: newEnd,
+      });
+      toast.success(
+        `Moved "${snap.label}" to ${formatDisplayDate(targetDate)} · ${formatDisplayTime(newStart)}`,
+        {
+          action: {
+            label: "Undo",
+            onClick: () => {
+              void moveStudySession(planId, stepId, sessionId, {
+                date: snap.origDate,
+                start: oldStart,
+                end: oldEnd,
+              });
+            },
+          },
+        }
+      );
+    }
+  }
 
   return (
     <div className="space-y-3.5">
@@ -166,7 +298,7 @@ export default function WeekPage() {
             <button
               type="button"
               onClick={() => setAnchorDate(today)}
-              className="cursor-pointer rounded bg-teal-soft px-1.5 py-0.5 font-mono text-[10px] font-bold text-teal-dark"
+              className="pressable cursor-pointer rounded bg-teal-soft px-1.5 py-0.5 font-mono text-[10px] font-bold text-teal-dark"
             >
               TODAY
             </button>
@@ -176,7 +308,7 @@ export default function WeekPage() {
               type="button"
               aria-label="Previous week"
               onClick={() => setAnchorDate((d) => addDays(d, -7))}
-              className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg border border-line bg-surface text-ink-secondary hover:bg-muted"
+              className="pressable inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg border border-line bg-surface text-ink-secondary hover:bg-muted"
             >
               <ChevronLeft className="h-4 w-4" />
             </button>
@@ -188,30 +320,21 @@ export default function WeekPage() {
               type="button"
               aria-label="Next week"
               onClick={() => setAnchorDate((d) => addDays(d, 7))}
-              className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg border border-line bg-surface text-ink-secondary hover:bg-muted"
+              className="pressable inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg border border-line bg-surface text-ink-secondary hover:bg-muted"
             >
               <ChevronRight className="h-4 w-4" />
             </button>
           </div>
         </div>
 
-        {/* 3D | 7D Segmented Toggle */}
-        <div className="inline-flex rounded-[10px] bg-muted p-0.5">
-          {(["3d", "7d"] as const).map((m) => (
-            <button
-              key={m}
-              type="button"
-              onClick={() => setSpanMode(m)}
-              className={`min-h-[34px] cursor-pointer rounded-[8px] px-3 font-mono text-xs font-bold uppercase ${
-                spanMode === m
-                  ? "bg-surface text-ink"
-                  : "text-ink-secondary"
-              }`}
-            >
-              {m}
-            </button>
-          ))}
-        </div>
+        <SlidingSegmented
+          value={spanMode}
+          onChange={setSpanMode}
+          options={[
+            { value: "3d", label: "3D" },
+            { value: "7d", label: "7D" },
+          ]}
+        />
       </div>
 
       {/* 7-Day Selector Strip */}
@@ -226,7 +349,7 @@ export default function WeekPage() {
               key={d}
               type="button"
               onClick={() => setAnchorDate(d)}
-              className={`flex cursor-pointer flex-col items-center rounded-[10px] border py-1.5 transition-colors ${
+              className={`pressable flex cursor-pointer flex-col items-center rounded-[10px] border py-1.5 ${
                 isSelected
                   ? "border-teal bg-teal text-white"
                   : isToday
@@ -256,9 +379,8 @@ export default function WeekPage() {
         })}
       </div>
 
-      {/* Visual Schedule Timegrid Card (Matches Figma Screen 02) */}
+      {/* Visual Schedule Timegrid (Every block opens the exact same smooth Vaul bottom sheet as Now!) */}
       <section className="overflow-hidden rounded-[14px] border border-line bg-surface">
-        {/* Column Headers */}
         <div
           style={{
             gridTemplateColumns: `46px repeat(${visibleDates.length}, minmax(0, 1fr))`,
@@ -280,15 +402,14 @@ export default function WeekPage() {
           ))}
         </div>
 
-        {/* Timegrid Canvas (08:00..22:00 = 14h * 34px = 476px) */}
         <div
+          ref={gridRef}
           style={{
             height: `${14 * PX_PER_HOUR}px`,
             gridTemplateColumns: `46px repeat(${visibleDates.length}, minmax(0, 1fr))`,
           }}
           className="relative grid"
         >
-          {/* Left Hour Axis */}
           <div className="relative bg-canvas/40">
             {GRID_HOURS.slice(0, -1).map((hr) => (
               <span
@@ -301,25 +422,39 @@ export default function WeekPage() {
             ))}
           </div>
 
-          {/* Day Columns */}
-          {visibleDates.map((colDate) => {
+          {visibleDates.map((colDate, colIdx) => {
             const wd = getWeekdayIndex(colDate);
-            const dayClasses = tt.classes.filter((c) => c.day === wd);
+            const cancelledSet = new Set(
+              (tt.cancelledClasses ?? [])
+                .filter((c) => c.date === colDate)
+                .map((c) => c.classId)
+            );
+            const dayClasses = tt.classes.filter(
+              (c) => c.day === wd && !cancelledSet.has(c.id)
+            );
             const dayBusy = tt.busy.filter(
               (b) => b.date === colDate && b.start && b.end
             );
 
-            const daySessions: SelectedSessionInfo[] = plans.flatMap((plan) => {
+            const daySessions = plans.flatMap((plan) => {
               const col = COURSE_COLORS[plan.data.color ?? "teal"];
               const lbl = plan.data.shortLabel ?? plan.title;
-              return plan.data.steps.flatMap((step) =>
-                step.sessions
+              const dueDate = plan.data.deliverables[0]?.due_date ?? null;
+              return plan.data.steps.flatMap((step) => {
+                const rubric = plan.data.rubric.find(
+                  (r) =>
+                    step.linked_criterion &&
+                    r.criterion.toLowerCase() ===
+                      step.linked_criterion.toLowerCase()
+                );
+                return step.sessions
                   .filter((s) => s.date === colDate)
                   .map((s) => ({
                     planId: plan.id,
                     planTitle: plan.title,
                     shortLabel: lbl,
                     color: col,
+                    dueDate,
                     stepId: step.id,
                     stepTitle: step.title,
                     sessionId: s.id,
@@ -327,8 +462,11 @@ export default function WeekPage() {
                     start: s.start,
                     end: s.end,
                     done: s.done,
-                  }))
-              );
+                    rubricCriterion: step.linked_criterion,
+                    rubricWeight: rubric?.weight_percent ?? null,
+                    rubricQuote: rubric?.source_quote ?? null,
+                  }));
+              });
             });
 
             const dayGaps =
@@ -344,11 +482,7 @@ export default function WeekPage() {
                 : [];
 
             return (
-              <div
-                key={colDate}
-                className="relative border-l border-muted"
-              >
-                {/* Horizontal 2-hour grid lines */}
+              <div key={colDate} className="relative border-l border-muted">
                 {GRID_HOURS.slice(0, -1).map((hr) => (
                   <div
                     key={hr}
@@ -357,28 +491,100 @@ export default function WeekPage() {
                   />
                 ))}
 
-                {/* Fixed University Classes (Calm Slate) */}
+                {/* Fixed University Classes (Drag 2D across days/time, tap -> Fixed Class Sheet) */}
                 {dayClasses.map((cls) => {
                   const sHr = Math.max(8, timeToMinutes(cls.start) / 60);
                   const eHr = Math.min(22, timeToMinutes(cls.end) / 60);
                   if (eHr <= sHr) return null;
                   const top = (sHr - 8) * PX_PER_HOUR + 1;
                   const height = Math.max(24, (eHr - sHr) * PX_PER_HOUR - 2);
+                  const col =
+                    COURSE_COLORS[cls.color ?? pickCourseColor(cls.name)];
+                  const isDragging =
+                    dragState?.kind === "class" &&
+                    dragState.id === cls.id &&
+                    dragState.origColIdx === colIdx &&
+                    dragState.moved;
+                  const dxPx = isDragging
+                    ? dragState.deltaCols * dragState.colWidth
+                    : 0;
+                  const dyPx = isDragging
+                    ? (dragState.deltaMin / 60) * PX_PER_HOUR
+                    : 0;
+                  const liveStart = isDragging
+                    ? minutesToTime(
+                        dragState.origStartMin + dragState.deltaMin
+                      )
+                    : cls.start;
+
                   return (
-                    <div
+                    <button
                       key={cls.id}
-                      style={{ top: `${top}px`, height: `${height}px` }}
-                      className="absolute inset-x-1 overflow-hidden rounded-lg border border-class-border bg-class-bg px-1.5 py-1"
+                      type="button"
+                      onPointerDown={(e) =>
+                        beginWeekDrag(e, {
+                          kind: "class",
+                          id: cls.id,
+                          colIdx,
+                          date: colDate,
+                          day: wd,
+                          start: cls.start,
+                          end: cls.end,
+                          label: cls.name,
+                        })
+                      }
+                      onPointerMove={updateWeekDrag}
+                      onPointerUp={(e) =>
+                        finishWeekDrag(e, () =>
+                          setSheetItem({
+                            kind: "class",
+                            classId: cls.id,
+                            date: colDate,
+                            name: cls.name,
+                            start: cls.start,
+                            end: cls.end,
+                            venue: cls.venue,
+                            color: cls.color,
+                          })
+                        )
+                      }
+                      onPointerCancel={() => setDragState(null)}
+                      style={{
+                        top: `${top}px`,
+                        height: `${height}px`,
+                        backgroundColor: col.bg,
+                        borderColor: isDragging ? "#0D7482" : col.border,
+                        transform: isDragging
+                          ? `translate(${dxPx}px, ${dyPx}px) scale(1.03)`
+                          : undefined,
+                      }}
+                      className={`absolute inset-x-1 touch-none select-none overflow-hidden rounded-lg border px-1.5 py-1 text-left ${
+                        isDragging
+                          ? "z-30 cursor-grabbing ring-2 ring-teal"
+                          : "cursor-grab"
+                      }`}
                     >
-                      <p className="truncate text-[10px] font-bold text-class-ink">
-                        {cls.name}
-                      </p>
-                      {height >= 40 && cls.venue && (
-                        <p className="truncate text-[9px] text-class-ink/80">
-                          {cls.venue}
+                      <div className="flex items-center gap-1">
+                        <span
+                          className="h-1.5 w-1.5 shrink-0 rounded-full"
+                          style={{ backgroundColor: col.dot }}
+                        />
+                        <p
+                          style={{ color: col.ink }}
+                          className="truncate text-[10px] font-bold"
+                        >
+                          {isDragging ? liveStart : cls.name}
+                        </p>
+                      </div>
+                      {height >= 40 && (cls.venue || isDragging) && (
+                        <p
+                          style={{ color: col.ink }}
+                          className="truncate text-[9px] opacity-80"
+                        >
+                          {isDragging ? cls.name : cls.venue}
                         </p>
                       )}
-                    </div>
+                    </button>
                   );
                 })}
 
@@ -403,10 +609,13 @@ export default function WeekPage() {
                   );
                 })}
 
-                {/* Dashed Open Lapang Gaps (3D mode, >=1h, capped at 2.5h visual chip so grid stays airy) */}
+                {/* Dashed Open Lapang Gaps (tappable -> Smart Pull Sheet!) */}
                 {dayGaps.slice(0, 2).map((g, gi) => {
                   const sHr = Math.max(8, g.startMin / 60);
-                  const eHr = Math.min(22, Math.min(g.endMin, g.startMin + 150) / 60);
+                  const eHr = Math.min(
+                    22,
+                    Math.min(g.endMin, g.startMin + 150) / 60
+                  );
                   if (eHr - sHr < 0.9) return null;
                   const top = (sHr - 8) * PX_PER_HOUR + 2;
                   const height = (eHr - sHr) * PX_PER_HOUR - 4;
@@ -415,11 +624,15 @@ export default function WeekPage() {
                       key={`gap_${gi}_${g.start}`}
                       type="button"
                       onClick={() =>
-                        handlePullIntoCellGap(colDate, g.start, g.end)
+                        setSheetItem({
+                          kind: "gap",
+                          date: colDate,
+                          start: g.start,
+                          end: g.end,
+                        })
                       }
-                      title="Tap to pull next upcoming session into this Lapang gap"
                       style={{ top: `${top}px`, height: `${height}px` }}
-                      className="absolute inset-x-1 flex cursor-pointer items-center justify-center rounded-lg border border-dashed border-teal/60 bg-canvas/80 px-1 transition-colors hover:bg-teal-soft/60"
+                      className="pressable absolute inset-x-1 flex cursor-pointer items-center justify-center rounded-lg border border-dashed border-teal/60 bg-canvas/80 px-1 hover:bg-teal-soft/60"
                     >
                       <span className="truncate font-mono text-[9px] font-semibold text-teal">
                         Lapang
@@ -428,25 +641,77 @@ export default function WeekPage() {
                   );
                 })}
 
-                {/* Slotted Assignment Study Sessions */}
+                {/* Slotted Assignment Study Sessions (Drag 2D across days/time, tap -> Session Detail Sheet) */}
                 {daySessions.map((sess) => {
                   const sHr = Math.max(8, timeToMinutes(sess.start) / 60);
                   const eHr = Math.min(22, timeToMinutes(sess.end) / 60);
                   if (eHr <= sHr) return null;
                   const top = (sHr - 8) * PX_PER_HOUR + 1;
                   const height = Math.max(24, (eHr - sHr) * PX_PER_HOUR - 2);
+                  const isDragging =
+                    dragState?.kind === "session" &&
+                    dragState.id === sess.sessionId &&
+                    dragState.origColIdx === colIdx &&
+                    dragState.moved;
+                  const dxPx = isDragging
+                    ? dragState.deltaCols * dragState.colWidth
+                    : 0;
+                  const dyPx = isDragging
+                    ? (dragState.deltaMin / 60) * PX_PER_HOUR
+                    : 0;
+                  const liveStart = isDragging
+                    ? minutesToTime(
+                        dragState.origStartMin + dragState.deltaMin
+                      )
+                    : sess.start;
+
                   return (
                     <button
                       key={sess.sessionId}
                       type="button"
-                      onClick={() => setSelectedSession(sess)}
+                      onPointerDown={(e) =>
+                        beginWeekDrag(e, {
+                          kind: "session",
+                          id: sess.sessionId,
+                          colIdx,
+                          date: colDate,
+                          day: wd,
+                          start: sess.start,
+                          end: sess.end,
+                          label: sess.stepTitle,
+                          planId: sess.planId,
+                          stepId: sess.stepId,
+                          sessionId: sess.sessionId,
+                        })
+                      }
+                      onPointerMove={updateWeekDrag}
+                      onPointerUp={(e) =>
+                        finishWeekDrag(e, () =>
+                          setSheetItem({
+                            kind: "session",
+                            ...sess,
+                          })
+                        )
+                      }
+                      onPointerCancel={() => setDragState(null)}
                       style={{
                         top: `${top}px`,
                         height: `${height}px`,
                         backgroundColor: sess.done ? "#E8EFF1" : sess.color.bg,
-                        borderColor: sess.done ? "#D6E0E4" : sess.color.dot,
+                        borderColor: isDragging
+                          ? "#0D7482"
+                          : sess.done
+                            ? "#D6E0E4"
+                            : sess.color.dot,
+                        transform: isDragging
+                          ? `translate(${dxPx}px, ${dyPx}px) scale(1.03)`
+                          : undefined,
                       }}
-                      className="absolute inset-x-1 cursor-pointer overflow-hidden rounded-lg border px-1.5 py-1 text-left"
+                      className={`absolute inset-x-1 touch-none select-none overflow-hidden rounded-lg border px-1.5 py-1 text-left ${
+                        isDragging
+                          ? "z-30 cursor-grabbing ring-2 ring-teal"
+                          : "cursor-grab"
+                      }`}
                     >
                       <p
                         className={`truncate text-[10px] font-bold ${
@@ -455,7 +720,7 @@ export default function WeekPage() {
                             : "text-ink"
                         }`}
                       >
-                        {sess.shortLabel}
+                        {isDragging ? liveStart : sess.shortLabel}
                       </p>
                       {height >= 36 && (
                         <p className="truncate text-[9px] font-medium text-ink-secondary">
@@ -466,7 +731,6 @@ export default function WeekPage() {
                   );
                 })}
 
-                {/* Live Current Time Line on Today */}
                 {colDate === today && showNowLine && (
                   <div
                     style={{ top: `${nowTopPx}px` }}
@@ -482,67 +746,6 @@ export default function WeekPage() {
         </div>
       </section>
 
-      {/* Selected Session Detail Card (Inline, flat, zero modal slop) */}
-      {selectedSession && (
-        <section className="rounded-xl border-[1.5px] border-teal bg-surface p-3.5 space-y-2.5">
-          <div className="flex items-start justify-between gap-2">
-            <div>
-              <span
-                className="inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-semibold"
-                style={{
-                  backgroundColor: selectedSession.color.bg,
-                  color: selectedSession.color.ink,
-                }}
-              >
-                {selectedSession.shortLabel}
-              </span>
-              <h3 className="mt-1.5 text-sm font-bold text-ink">
-                {selectedSession.stepTitle}
-              </h3>
-              <p className="font-mono text-xs text-ink-secondary">
-                {formatDisplayDate(selectedSession.date)} ·{" "}
-                {formatDisplayTime(selectedSession.start)} –{" "}
-                {formatDisplayTime(selectedSession.end)}
-              </p>
-            </div>
-            <button
-              type="button"
-              aria-label="Close session detail"
-              onClick={() => setSelectedSession(null)}
-              className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-ink-subtle hover:bg-muted"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <Link
-              href={`/focus?planId=${encodeURIComponent(selectedSession.planId)}&stepId=${encodeURIComponent(selectedSession.stepId)}&sessionId=${encodeURIComponent(selectedSession.sessionId)}`}
-              className="inline-flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-lg bg-teal px-3 py-2 text-xs font-bold text-white"
-            >
-              <Play className="h-3.5 w-3.5 fill-current" />
-              Start focus
-            </Link>
-            <button
-              type="button"
-              onClick={async () => {
-                await toggleSessionDone(
-                  selectedSession.planId,
-                  selectedSession.stepId,
-                  selectedSession.sessionId
-                );
-                setSelectedSession(null);
-                toast.success("Updated session status");
-              }}
-              className="inline-flex min-h-[38px] cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-line-strong bg-surface px-3 py-2 text-xs font-semibold text-ink"
-            >
-              <Check className="h-3.5 w-3.5 text-teal" />
-              {selectedSession.done ? "Mark undone" : "Mark done"}
-            </button>
-          </div>
-        </section>
-      )}
-
       {/* Weekly Capacity Summary Strip */}
       <div className="flex items-center justify-between rounded-[10px] bg-teal-soft px-3.5 py-2.5">
         <span className="font-mono text-[11px] font-bold text-teal-dark">
@@ -552,6 +755,9 @@ export default function WeekPage() {
           0 conflicts
         </span>
       </div>
+
+      {/* Unified Smooth Vaul Bottom Sheet */}
+      <ScheduleBottomSheet item={sheetItem} onClose={() => setSheetItem(null)} />
     </div>
   );
 }

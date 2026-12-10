@@ -65,6 +65,14 @@ export const TimetableDataSchema = z.object({
   classes: z.array(ClassBlockSchema).default([]),
   daysOff: z.array(DateStringSchema).default([]),
   busy: z.array(BusyBlockSchema).default([]),
+  cancelledClasses: z
+    .array(
+      z.object({
+        date: DateStringSchema,
+        classId: z.string().min(1).max(64),
+      })
+    )
+    .default([]),
 });
 
 export type ClassBlock = z.infer<typeof ClassBlockSchema>;
@@ -82,6 +90,7 @@ export const DEFAULT_TIMETABLE_DATA: TimetableData = {
   classes: [],
   daysOff: [],
   busy: [],
+  cancelledClasses: [],
 };
 
 export const DeliverableSchema = z.object({

@@ -73,8 +73,14 @@ export function computeDayFreeBlocks(params: {
   const weekday = getWeekdayIndex(date);
   const removals: MinuteInterval[] = [];
 
+  const cancelledIdsToday = new Set(
+    (timetable.cancelledClasses ?? [])
+      .filter((c) => c.date === date)
+      .map((c) => c.classId)
+  );
+
   for (const cls of timetable.classes) {
-    if (cls.day === weekday) {
+    if (cls.day === weekday && !cancelledIdsToday.has(cls.id)) {
       removals.push({
         startMin: timeToMinutes(cls.start),
         endMin: timeToMinutes(cls.end),

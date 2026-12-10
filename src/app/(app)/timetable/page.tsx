@@ -12,8 +12,19 @@ import {
   Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
+import { ColorSwatchPicker } from "@/components/color-swatch-picker";
 import { useLapang } from "@/components/providers/lapang-provider";
-import { COURSE_COLORS, pickCourseColor } from "@/lib/courseColors";
+import {
+  ScheduleBottomSheet,
+  ScheduleSheetItem,
+} from "@/components/schedule-sheet";
+import { SlidingSegmented } from "@/components/sliding-segmented";
+import {
+  COURSE_COLORS,
+  CourseColorKey,
+  extractCourseCode,
+  pickCourseColor,
+} from "@/lib/courseColors";
 import {
   addDays,
   formatDisplayDate,
@@ -70,10 +81,12 @@ async function compressImageToDataUrl(file: File): Promise<string> {
 }
 
 export default function TimetablePage() {
-  const { timetableEnv, saveTimetable, isReady } = useLapang();
+  const { timetableEnv, saveTimetable, updateClassSubjectColor, isReady } =
+    useLapang();
   const tt = timetableEnv?.data ?? DEFAULT_TIMETABLE_DATA;
 
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
+  const [sheetItem, setSheetItem] = useState<ScheduleSheetItem | null>(null);
   const [pasteInput, setPasteInput] = useState("");
   const [isParsing, setIsParsing] = useState(false);
   const [preview, setPreview] = useState<TimetableParseResult | null>(null);
@@ -297,6 +310,29 @@ export default function TimetablePage() {
     toast.success("Added busy block & reshuffled plans");
   }
 
+  // Unique subjects in timetable for quick color customization
+  const uniqueSubjects = useMemo(() => {
+    const map = new Map<
+      string,
+      { code: string; name: string; color: CourseColorKey; count: number }
+    >();
+    for (const cls of tt.classes) {
+      const code = extractCourseCode(cls.name);
+      const existing = map.get(code);
+      if (existing) {
+        existing.count += 1;
+      } else {
+        map.set(code, {
+          code,
+          name: cls.name,
+          color: cls.color ?? pickCourseColor(cls.name),
+          count: 1,
+        });
+      }
+    }
+    return [...map.values()];
+  }, [tt.classes]);
+
   if (!isReady) {
     return <div className="h-64 rounded-2xl border border-line bg-surface" />;
   }
@@ -485,27 +521,20 @@ export default function TimetablePage() {
           </div>
 
           <div className="flex items-center gap-2">
-            <div className="inline-flex rounded-[10px] bg-muted p-0.5">
-              {(["grid", "list"] as const).map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  onClick={() => setViewMode(m)}
-                  className={`min-h-[32px] cursor-pointer rounded-[8px] px-3 font-mono text-xs font-bold uppercase transition-colors ${
-                    viewMode === m
-                      ? "bg-surface text-ink"
-                      : "text-ink-secondary"
-                  }`}
-                >
-                  {m}
-                </button>
-              ))}
-            </div>
+            <SlidingSegmented
+              size="sm"
+              value={viewMode}
+              onChange={setViewMode}
+              options={[
+                { value: "grid", label: "Grid" },
+                { value: "list", label: "List" },
+              ]}
+            />
 
             <button
               type="button"
               onClick={() => setShowAddClass((v) => !v)}
-              className="inline-flex min-h-[34px] cursor-pointer items-center gap-1 rounded-[10px] bg-teal-soft px-3 py-1.5 text-xs font-bold text-teal-dark"
+              className="pressable inline-flex min-h-[34px] cursor-pointer items-center gap-1 rounded-[10px] bg-teal-soft px-3 py-1.5 text-xs font-bold text-teal-dark"
             >
               <Plus className="h-3.5 w-3.5" />
               Add class
@@ -656,9 +685,19 @@ export default function TimetablePage() {
                           key={cls.id}
                           onClick={(e) => {
                             e.stopPropagation();
-                            handleDeleteClass(cls.id);
+                            setSheetItem({
+                              kind: "class",
+                              classId: cls.id,
+                              date: getTodayMY(),
+                              day: cls.day,
+                              name: cls.name,
+                              start: cls.start,
+                              end: cls.end,
+                              venue: cls.venue,
+                              color: cls.color,
+                            });
                           }}
-                          title={`${cls.name} (${cls.start}–${cls.end}) · Tap to remove`}
+                          title={`${cls.name} (${cls.start}–${cls.end}) · Tap to edit or recolor`}
                           style={{
                             top: `${topPx}px`,
                             height: `${heightPx}px`,
@@ -666,7 +705,7 @@ export default function TimetablePage() {
                             borderColor: col.dot,
                             color: col.ink,
                           }}
-                          className="absolute inset-x-0.5 overflow-hidden rounded-md border p-1 leading-tight"
+                          className="pressable absolute inset-x-0.5 cursor-pointer overflow-hidden rounded-md border p-1 leading-tight"
                         >
                           <p className="truncate text-[9px] font-bold">
                             {cls.name}
@@ -724,6 +763,54 @@ export default function TimetablePage() {
           </ul>
         )}
       </section>
+
+      {/* Subject Colors Customizer Card */}
+      {uniqueSubjects.length > 0 && (
+        <section className="rounded-2xl border border-line bg-surface p-4 sm:p-5 space-y-3.5">
+          <div>
+            <h2 className="font-mono text-[11px] font-bold tracking-widest text-ink-secondary uppercase">
+              SUBJECT COLORS ({uniqueSubjects.length})
+            </h2>
+            <p className="text-xs text-ink-subtle">
+              Pick a color per course — applies across Now, Week, and Timetable
+            </p>
+          </div>
+
+          <div className="space-y-3">
+            {uniqueSubjects.map((sub) => {
+              const col = COURSE_COLORS[sub.color];
+              return (
+                <div
+                  key={sub.code}
+                  className="rounded-xl border border-line bg-canvas p-3 space-y-2.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-2 text-xs font-bold text-ink">
+                      <span
+                        className="h-2.5 w-2.5 shrink-0 rounded-full"
+                        style={{ backgroundColor: col.dot }}
+                      />
+                      <span className="truncate">{sub.name}</span>
+                    </span>
+                    <span className="shrink-0 font-mono text-[10px] font-semibold text-ink-subtle">
+                      {sub.count} slot{sub.count > 1 ? "s" : ""}
+                    </span>
+                  </div>
+                  <ColorSwatchPicker
+                    value={sub.color}
+                    onChange={async (nextColor) => {
+                      await updateClassSubjectColor(sub.name, nextColor);
+                      toast.success(
+                        `${sub.code} set to ${COURSE_COLORS[nextColor].label}`
+                      );
+                    }}
+                  />
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {/* Study Boundaries Card */}
       <section className="rounded-2xl border border-line bg-surface p-4 sm:p-5 space-y-4">
@@ -967,6 +1054,8 @@ export default function TimetablePage() {
         Timetable pastes, PDFs, and screenshots are parsed transiently and never
         stored on the server.
       </p>
+
+      <ScheduleBottomSheet item={sheetItem} onClose={() => setSheetItem(null)} />
     </div>
   );
 }

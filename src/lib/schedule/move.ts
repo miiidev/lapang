@@ -12,6 +12,20 @@ import {
 } from "@/lib/schedule/time";
 import { PlanRecord, TimetableData } from "@/lib/schedule/types";
 
+export interface PullCandidate {
+  planId: string;
+  planLabel: string;
+  planColor: NonNullable<PlanRecord["data"]["color"]>;
+  stepId: string;
+  stepTitle: string;
+  sessionId: string;
+  date: string;
+  start: string;
+  end: string;
+  durMin: number;
+  fitMin: number;
+}
+
 export interface PullIntoGapResult {
   updatedPlans: PlanRecord[];
   pulledTitle: string;
@@ -21,11 +35,10 @@ export interface PullIntoGapResult {
 }
 
 /**
- * Powers the "+ Pull" button on dashed Lapang free gaps on the Now/Week screens.
- * Finds the earliest future incomplete study session across active plans and moves (or splits)
- * it cleanly into `[gapStart, gapEnd]` on `gapDate` without exceeding daily capacity.
+ * Lists ranked future incomplete study sessions eligible to be pulled into an open Lapang gap.
+ * Powers the smart preview inside 07 · Lapang Gap Sheet!
  */
-export function pullNextSessionIntoGap(params: {
+export function listPullCandidatesForGap(params: {
   plans: PlanRecord[];
   timetable: TimetableData;
   gapDate: string;
@@ -33,7 +46,7 @@ export function pullNextSessionIntoGap(params: {
   gapEnd: string;
   today: string;
   now: string;
-}): PullIntoGapResult | null {
+}): PullCandidate[] {
   const { plans, timetable, gapDate, gapStart, gapEnd, today, now } = params;
 
   const allReserved = collectReservedSlotsFromPlans(plans);
@@ -43,9 +56,8 @@ export function pullNextSessionIntoGap(params: {
     reservedSessions: allReserved,
   });
 
-  if (remainingCap < MIN_SESSION_MINUTES) return null;
+  if (remainingCap < MIN_SESSION_MINUTES) return [];
 
-  // Verify the requested gap is genuinely free
   const freeBlocks = computeDayFreeBlocks({
     date: gapDate,
     timetable,
@@ -60,31 +72,19 @@ export function pullNextSessionIntoGap(params: {
   const matchingBlock = freeBlocks.find(
     (b) => b.startMin <= reqStart && b.endMin >= reqStart + MIN_SESSION_MINUTES
   );
-  if (!matchingBlock) return null;
+  if (!matchingBlock) return [];
 
   const usableStart = Math.max(reqStart, matchingBlock.startMin);
   const usableEnd = Math.min(reqEnd, matchingBlock.endMin);
   const maxFitMin = snapDown15(
     Math.min(usableEnd - usableStart, remainingCap, 120)
   );
-  if (maxFitMin < MIN_SESSION_MINUTES) return null;
+  if (maxFitMin < MIN_SESSION_MINUTES) return [];
 
-  // Find candidate future incomplete sessions strictly after usableEnd on gapDate or on > gapDate
-  interface Candidate {
-    planId: string;
-    planLabel: string;
-    stepId: string;
-    stepTitle: string;
-    sessionId: string;
-    date: string;
-    start: string;
-    end: string;
-    durMin: number;
-  }
-
-  const candidates: Candidate[] = [];
+  const candidates: PullCandidate[] = [];
   for (const plan of plans) {
     const label = plan.data.shortLabel ?? plan.title;
+    const color = plan.data.color ?? "teal";
     for (const step of plan.data.steps) {
       if (step.done) continue;
       for (const sess of step.sessions) {
@@ -94,22 +94,34 @@ export function pullNextSessionIntoGap(params: {
           (sess.date === gapDate && timeToMinutes(sess.start) >= usableEnd);
         if (!isLater) continue;
 
+        const durMin = durationMinutes(sess.start, sess.end);
+        const moveMin = Math.min(durMin, maxFitMin);
+        const leftoverMin = durMin - moveMin;
+        const fitMin =
+          leftoverMin > 0 && leftoverMin < MIN_SESSION_MINUTES
+            ? moveMin - MIN_SESSION_MINUTES >= MIN_SESSION_MINUTES
+              ? moveMin - MIN_SESSION_MINUTES
+              : 0
+            : moveMin;
+
+        if (fitMin < MIN_SESSION_MINUTES) continue;
+
         candidates.push({
           planId: plan.id,
           planLabel: label,
+          planColor: color,
           stepId: step.id,
           stepTitle: step.title,
           sessionId: sess.id,
           date: sess.date,
           start: sess.start,
           end: sess.end,
-          durMin: durationMinutes(sess.start, sess.end),
+          durMin,
+          fitMin,
         });
       }
     }
   }
-
-  if (candidates.length === 0) return null;
 
   candidates.sort((a, b) =>
     a.date === b.date
@@ -117,23 +129,36 @@ export function pullNextSessionIntoGap(params: {
       : a.date.localeCompare(b.date)
   );
 
-  const chosen = candidates[0];
-  const moveMin = Math.min(chosen.durMin, maxFitMin);
-  const leftoverMin = chosen.durMin - moveMin;
+  return candidates;
+}
 
-  // Avoid splitting if leftover would be <30m unless we fit the entire session
-  const actualMoveMin =
-    leftoverMin > 0 && leftoverMin < MIN_SESSION_MINUTES
-      ? moveMin - MIN_SESSION_MINUTES >= MIN_SESSION_MINUTES
-        ? moveMin - MIN_SESSION_MINUTES
-        : 0
-      : moveMin;
+/**
+ * Pulls a specific (or earliest best-fit) future session into `[gapStart, gapEnd]` on `gapDate`.
+ */
+export function pullNextSessionIntoGap(params: {
+  plans: PlanRecord[];
+  timetable: TimetableData;
+  gapDate: string;
+  gapStart: string;
+  gapEnd: string;
+  today: string;
+  now: string;
+  preferredSessionId?: string;
+}): PullIntoGapResult | null {
+  const { plans, gapDate, gapStart, preferredSessionId } = params;
 
-  if (actualMoveMin < MIN_SESSION_MINUTES) return null;
+  const candidates = listPullCandidatesForGap(params);
+  if (candidates.length === 0) return null;
 
+  const chosen =
+    (preferredSessionId
+      ? candidates.find((c) => c.sessionId === preferredSessionId)
+      : null) ?? candidates[0];
+
+  const usableStart = timeToMinutes(gapStart);
   const placedStart = minutesToTime(usableStart);
-  const placedEnd = minutesToTime(usableStart + actualMoveMin);
-  const remainAfterPull = chosen.durMin - actualMoveMin;
+  const placedEnd = minutesToTime(usableStart + chosen.fitMin);
+  const remainAfterPull = chosen.durMin - chosen.fitMin;
 
   const updatedPlans = plans.map((plan) => {
     if (plan.id !== chosen.planId) return plan;
@@ -155,7 +180,6 @@ export function pullNextSessionIntoGap(params: {
                 },
               ];
             }
-            // Split: put pulled piece in today's gap and shrink future session
             const origStartMin = timeToMinutes(s.start);
             return [
               {
@@ -167,7 +191,7 @@ export function pullNextSessionIntoGap(params: {
               },
               {
                 ...s,
-                start: minutesToTime(origStartMin + actualMoveMin),
+                start: minutesToTime(origStartMin + chosen.fitMin),
               },
             ];
           });

@@ -14,7 +14,8 @@ import {
   getAuthAdapter,
   migrateLocalDataToCloud,
 } from "@/lib/auth";
-import { getNowTimeMY, getTodayMY } from "@/lib/dates";
+import { CourseColorKey, extractCourseCode } from "@/lib/courseColors";
+import { addDays, getNowTimeMY, getTodayMY, WeekdayIndex } from "@/lib/dates";
 import { getFirebaseClient } from "@/lib/firebase/client";
 import { reshuffleAllPlans } from "@/lib/schedule/multiPlan";
 import {
@@ -31,9 +32,12 @@ import {
 } from "@/lib/storage";
 import { FirebaseStorageRepository } from "@/lib/storage/firebaseRepo";
 
+export type SyncStatus = "idle" | "syncing" | "offline" | "error";
+
 interface LapangContextValue {
   repo: StorageRepository;
   session: AuthSessionState;
+  syncStatus: SyncStatus;
   timetableEnv: TimetableEnvelope | null;
   plans: PlanRecord[];
   isReady: boolean;
@@ -64,6 +68,46 @@ interface LapangContextValue {
     stepId: string,
     sessionId: string
   ) => Promise<void>;
+  pushSessionByOneDay: (
+    planId: string,
+    stepId: string,
+    sessionId: string
+  ) => Promise<string | null>;
+  moveStudySession: (
+    planId: string,
+    stepId: string,
+    sessionId: string,
+    next: { date: string; start: string; end: string }
+  ) => Promise<void>;
+  moveFixedClass: (
+    classId: string,
+    next: { day: WeekdayIndex; start: string; end: string }
+  ) => Promise<void>;
+  updateFixedClass: (
+    classId: string,
+    patch: {
+      name?: string;
+      venue?: string;
+      day?: WeekdayIndex;
+      start?: string;
+      end?: string;
+      color?: CourseColorKey;
+    }
+  ) => Promise<void>;
+  deleteFixedClass: (classId: string) => Promise<void>;
+  cancelClassForDate: (classId: string, date: string) => Promise<void>;
+  restoreCancelledClassesForDate: (date: string) => Promise<void>;
+  updateClassSubjectColor: (
+    subjectName: string,
+    color: CourseColorKey
+  ) => Promise<void>;
+  updatePlanColor: (planId: string, color: CourseColorKey) => Promise<void>;
+  blockGapAsBusy: (
+    date: string,
+    start: string,
+    end: string,
+    note?: string
+  ) => Promise<void>;
   loadSampleSemester: () => Promise<void>;
   clearAllData: () => Promise<void>;
 }
@@ -79,6 +123,7 @@ export function LapangProvider({ children }: { children: React.ReactNode }) {
     user: null,
     cloudSyncConfigured: false,
   });
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>("idle");
   const [timetableEnv, setTimetableEnv] = useState<TimetableEnvelope | null>(
     null
   );
@@ -87,6 +132,22 @@ export function LapangProvider({ children }: { children: React.ReactNode }) {
   const [isSyncingAuth, setIsSyncingAuth] = useState(false);
 
   const migratedUidsRef = useRef<Set<string>>(new Set());
+
+  // Track browser online/offline state + auto-sync when returning to app foreground (laptop <-> phone)
+  useEffect(() => {
+    const syncOnline = () => {
+      setSyncStatus((prev) =>
+        navigator.onLine ? (prev === "offline" ? "idle" : prev) : "offline"
+      );
+    };
+    syncOnline();
+    window.addEventListener("online", syncOnline);
+    window.addEventListener("offline", syncOnline);
+    return () => {
+      window.removeEventListener("online", syncOnline);
+      window.removeEventListener("offline", syncOnline);
+    };
+  }, []);
 
   const activeRepo = useMemo<StorageRepository>(() => {
     if (session.mode === "firebase" && session.user) {
@@ -101,6 +162,33 @@ export function LapangProvider({ children }: { children: React.ReactNode }) {
     return localRepo;
   }, [session.mode, session.user, localRepo]);
 
+  const withSyncStatus = useCallback(
+    async <T,>(fn: () => Promise<T>): Promise<T> => {
+      if (typeof navigator !== "undefined" && !navigator.onLine) {
+        setSyncStatus("offline");
+      } else if (activeRepo.mode === "firebase") {
+        setSyncStatus("syncing");
+      }
+      try {
+        const res = await fn();
+        setSyncStatus(
+          typeof navigator !== "undefined" && !navigator.onLine
+            ? "offline"
+            : "idle"
+        );
+        return res;
+      } catch (err) {
+        setSyncStatus(
+          typeof navigator !== "undefined" && !navigator.onLine
+            ? "offline"
+            : "error"
+        );
+        throw err;
+      }
+    },
+    [activeRepo.mode]
+  );
+
   const refreshWithRepo = useCallback(async (targetRepo: StorageRepository) => {
     const [nextTimetable, nextPlans] = await Promise.all([
       targetRepo.getTimetable(),
@@ -112,10 +200,9 @@ export function LapangProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const refresh = useCallback(async () => {
-    await refreshWithRepo(activeRepo);
-  }, [activeRepo, refreshWithRepo]);
+    await withSyncStatus(() => refreshWithRepo(activeRepo));
+  }, [activeRepo, refreshWithRepo, withSyncStatus]);
 
-  // Subscribe to Firebase Auth state changes (falls back immediately to local-first when unconfigured/signed out)
   useEffect(() => {
     const unsubscribe = auth.subscribe((nextSession) => {
       setSession(nextSession);
@@ -123,7 +210,6 @@ export function LapangProvider({ children }: { children: React.ReactNode }) {
     return () => unsubscribe();
   }, [auth]);
 
-  // Reload timetable & plans whenever activeRepo changes (e.g. local <-> Firebase user)
   useEffect(() => {
     let active = true;
     Promise.resolve().then(async () => {
@@ -137,16 +223,35 @@ export function LapangProvider({ children }: { children: React.ReactNode }) {
         try {
           await migrateLocalDataToCloud(localRepo, activeRepo);
         } catch {
-          // Non-fatal: continue loading cloud data
+          // Non-fatal
         }
       }
       if (!active) return;
-      await refreshWithRepo(activeRepo);
+      try {
+        await refreshWithRepo(activeRepo);
+      } catch {
+        setSyncStatus("error");
+        setIsReady(true);
+      }
     });
     return () => {
       active = false;
     };
   }, [activeRepo, localRepo, refreshWithRepo, session.user]);
+
+  // Gap #3: Auto-refresh from Cloud Firestore whenever PWA returns to foreground
+  useEffect(() => {
+    if (activeRepo.mode !== "firebase") return;
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible" && navigator.onLine) {
+        void refreshWithRepo(activeRepo).catch(() => {});
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+  }, [activeRepo, refreshWithRepo]);
 
   const signInWithGoogle = useCallback(async () => {
     setIsSyncingAuth(true);
@@ -180,127 +285,439 @@ export function LapangProvider({ children }: { children: React.ReactNode }) {
   }, [auth, localRepo, refreshWithRepo]);
 
   const saveTimetable = useCallback(
-    async (data: TimetableData, opts?: { autoReshuffle?: boolean }) => {
-      const saved = await activeRepo.saveTimetable(data);
-      if (opts?.autoReshuffle !== false) {
-        const currentPlans = await activeRepo.listPlans();
-        if (currentPlans.length > 0) {
-          const reshuffled = reshuffleAllPlans({
-            plans: currentPlans,
-            timetable: saved.data,
-            today: getTodayMY(),
-            now: getNowTimeMY(),
-          });
-          await activeRepo.saveAllPlans(reshuffled.plans);
+    async (data: TimetableData, opts?: { autoReshuffle?: boolean }) =>
+      withSyncStatus(async () => {
+        const saved = await activeRepo.saveTimetable(data);
+        if (opts?.autoReshuffle !== false) {
+          const currentPlans = await activeRepo.listPlans();
+          if (currentPlans.length > 0) {
+            const reshuffled = reshuffleAllPlans({
+              plans: currentPlans,
+              timetable: saved.data,
+              today: getTodayMY(),
+              now: getNowTimeMY(),
+            });
+            await activeRepo.saveAllPlans(reshuffled.plans);
+          }
         }
-      }
-      await refreshWithRepo(activeRepo);
-      return saved;
-    },
-    [activeRepo, refreshWithRepo]
+        await refreshWithRepo(activeRepo);
+        return saved;
+      }),
+    [activeRepo, refreshWithRepo, withSyncStatus]
   );
 
   const createPlan = useCallback(
-    async (input: { title: string; data: PlanData }) => {
-      const created = await activeRepo.createPlan(input);
-      await refreshWithRepo(activeRepo);
-      return created;
-    },
-    [activeRepo, refreshWithRepo]
+    async (input: { title: string; data: PlanData }) =>
+      withSyncStatus(async () => {
+        const created = await activeRepo.createPlan(input);
+        await refreshWithRepo(activeRepo);
+        return created;
+      }),
+    [activeRepo, refreshWithRepo, withSyncStatus]
   );
 
   const updatePlan = useCallback(
-    async (id: string, patch: { title?: string; data?: PlanData }) => {
-      const updated = await activeRepo.updatePlan(id, patch);
-      await refreshWithRepo(activeRepo);
-      return updated;
-    },
-    [activeRepo, refreshWithRepo]
+    async (id: string, patch: { title?: string; data?: PlanData }) =>
+      withSyncStatus(async () => {
+        const updated = await activeRepo.updatePlan(id, patch);
+        await refreshWithRepo(activeRepo);
+        return updated;
+      }),
+    [activeRepo, refreshWithRepo, withSyncStatus]
   );
 
   const deletePlan = useCallback(
-    async (id: string) => {
-      await activeRepo.deletePlan(id);
-      await refreshWithRepo(activeRepo);
-    },
-    [activeRepo, refreshWithRepo]
+    async (id: string) =>
+      withSyncStatus(async () => {
+        await activeRepo.deletePlan(id);
+        await refreshWithRepo(activeRepo);
+      }),
+    [activeRepo, refreshWithRepo, withSyncStatus]
   );
 
   const saveAllPlans = useCallback(
-    async (nextPlans: PlanRecord[]) => {
-      const saved = await activeRepo.saveAllPlans(nextPlans);
-      await refreshWithRepo(activeRepo);
-      return saved;
-    },
-    [activeRepo, refreshWithRepo]
+    async (nextPlans: PlanRecord[]) =>
+      withSyncStatus(async () => {
+        const saved = await activeRepo.saveAllPlans(nextPlans);
+        await refreshWithRepo(activeRepo);
+        return saved;
+      }),
+    [activeRepo, refreshWithRepo, withSyncStatus]
   );
 
-  const reshufflePlans = useCallback(async () => {
-    const [ttEnv, currentPlans] = await Promise.all([
-      activeRepo.getTimetable(),
-      activeRepo.listPlans(),
-    ]);
-    const tt = ttEnv?.data ?? DEFAULT_TIMETABLE_DATA;
-    const res = reshuffleAllPlans({
-      plans: currentPlans,
-      timetable: tt,
-      today: getTodayMY(),
-      now: getNowTimeMY(),
-    });
-    if (currentPlans.length > 0) {
-      await activeRepo.saveAllPlans(res.plans);
-    }
-    await refreshWithRepo(activeRepo);
-    return {
-      totalScheduledHours: res.totalScheduledHours,
-      totalUnscheduledHours: res.totalUnscheduledHours,
-    };
-  }, [activeRepo, refreshWithRepo]);
+  const reshufflePlans = useCallback(
+    async () =>
+      withSyncStatus(async () => {
+        const [ttEnv, currentPlans] = await Promise.all([
+          activeRepo.getTimetable(),
+          activeRepo.listPlans(),
+        ]);
+        const tt = ttEnv?.data ?? DEFAULT_TIMETABLE_DATA;
+        const res = reshuffleAllPlans({
+          plans: currentPlans,
+          timetable: tt,
+          today: getTodayMY(),
+          now: getNowTimeMY(),
+        });
+        if (currentPlans.length > 0) {
+          await activeRepo.saveAllPlans(res.plans);
+        }
+        await refreshWithRepo(activeRepo);
+        return {
+          totalScheduledHours: res.totalScheduledHours,
+          totalUnscheduledHours: res.totalUnscheduledHours,
+        };
+      }),
+    [activeRepo, refreshWithRepo, withSyncStatus]
+  );
 
+  // Optimistic 0ms UI update on session tick!
   const toggleSessionDone = useCallback(
     async (planId: string, stepId: string, sessionId: string) => {
-      const existing = await activeRepo.getPlan(planId);
-      if (!existing) return;
+      setPlans((prev) =>
+        prev.map((p) => {
+          if (p.id !== planId) return p;
+          return {
+            ...p,
+            data: {
+              ...p.data,
+              steps: p.data.steps.map((step) => {
+                if (step.id !== stepId) return step;
+                const nextSessions = step.sessions.map((s) =>
+                  s.id === sessionId ? { ...s, done: !s.done } : s
+                );
+                const allDone =
+                  nextSessions.length > 0 && nextSessions.every((s) => s.done);
+                return { ...step, sessions: nextSessions, done: allDone };
+              }),
+            },
+          };
+        })
+      );
 
-      const updatedSteps = existing.data.steps.map((step) => {
-        if (step.id !== stepId) return step;
-        const nextSessions = step.sessions.map((s) =>
-          s.id === sessionId ? { ...s, done: !s.done } : s
-        );
-        const allDone =
-          nextSessions.length > 0 && nextSessions.every((s) => s.done);
+      await withSyncStatus(async () => {
+        const existing = await activeRepo.getPlan(planId);
+        if (!existing) return;
+
+        const updatedSteps = existing.data.steps.map((step) => {
+          if (step.id !== stepId) return step;
+          const nextSessions = step.sessions.map((s) =>
+            s.id === sessionId ? { ...s, done: !s.done } : s
+          );
+          const allDone =
+            nextSessions.length > 0 && nextSessions.every((s) => s.done);
+          return { ...step, sessions: nextSessions, done: allDone };
+        });
+
+        await activeRepo.updatePlan(planId, {
+          data: { ...existing.data, steps: updatedSteps },
+        });
+        await refreshWithRepo(activeRepo);
+      });
+    },
+    [activeRepo, refreshWithRepo, withSyncStatus]
+  );
+
+  const pushSessionByOneDay = useCallback(
+    async (planId: string, stepId: string, sessionId: string) =>
+      withSyncStatus(async () => {
+        const existing = await activeRepo.getPlan(planId);
+        if (!existing) return null;
+        let nextDateOut: string | null = null;
+
+        const updatedSteps = existing.data.steps.map((step) => {
+          if (step.id !== stepId) return step;
+          const nextSessions = step.sessions
+            .map((s) => {
+              if (s.id !== sessionId) return s;
+              const movedDate = addDays(s.date, 1);
+              nextDateOut = movedDate;
+              return { ...s, date: movedDate };
+            })
+            .sort((a, b) =>
+              a.date === b.date
+                ? a.start.localeCompare(b.start)
+                : a.date.localeCompare(b.date)
+            );
+          return { ...step, sessions: nextSessions };
+        });
+
+        if (!nextDateOut) return null;
+        await activeRepo.updatePlan(planId, {
+          data: { ...existing.data, steps: updatedSteps },
+        });
+        await refreshWithRepo(activeRepo);
+        return nextDateOut;
+      }),
+    [activeRepo, refreshWithRepo, withSyncStatus]
+  );
+
+  const moveStudySession = useCallback(
+    async (
+      planId: string,
+      stepId: string,
+      sessionId: string,
+      next: { date: string; start: string; end: string }
+    ) => {
+      // Optimistic 0ms update so drag release never flickers back
+      setPlans((prev) =>
+        prev.map((p) => {
+          if (p.id !== planId) return p;
+          return {
+            ...p,
+            data: {
+              ...p.data,
+              steps: p.data.steps.map((st) => {
+                if (st.id !== stepId) return st;
+                return {
+                  ...st,
+                  sessions: st.sessions
+                    .map((s) =>
+                      s.id === sessionId
+                        ? {
+                            ...s,
+                            date: next.date,
+                            start: next.start,
+                            end: next.end,
+                          }
+                        : s
+                    )
+                    .sort((a, b) =>
+                      a.date === b.date
+                        ? a.start.localeCompare(b.start)
+                        : a.date.localeCompare(b.date)
+                    ),
+                };
+              }),
+            },
+          };
+        })
+      );
+
+      await withSyncStatus(async () => {
+        const existing = await activeRepo.getPlan(planId);
+        if (!existing) return;
+        const updatedSteps = existing.data.steps.map((st) => {
+          if (st.id !== stepId) return st;
+          return {
+            ...st,
+            sessions: st.sessions
+              .map((s) =>
+                s.id === sessionId
+                  ? { ...s, date: next.date, start: next.start, end: next.end }
+                  : s
+              )
+              .sort((a, b) =>
+                a.date === b.date
+                  ? a.start.localeCompare(b.start)
+                  : a.date.localeCompare(b.date)
+              ),
+          };
+        });
+        await activeRepo.updatePlan(planId, {
+          data: { ...existing.data, steps: updatedSteps },
+        });
+        await refreshWithRepo(activeRepo);
+      });
+    },
+    [activeRepo, refreshWithRepo, withSyncStatus]
+  );
+
+  const moveFixedClass = useCallback(
+    async (
+      classId: string,
+      next: { day: WeekdayIndex; start: string; end: string }
+    ) => {
+      // Optimistic 0ms update so drag release lands immediately
+      setTimetableEnv((prev) => {
+        if (!prev) return prev;
         return {
-          ...step,
-          sessions: nextSessions,
-          done: allDone,
+          ...prev,
+          data: {
+            ...prev.data,
+            classes: prev.data.classes.map((c) =>
+              c.id === classId
+                ? { ...c, day: next.day, start: next.start, end: next.end }
+                : c
+            ),
+          },
         };
       });
 
-      await activeRepo.updatePlan(planId, {
-        data: {
-          ...existing.data,
-          steps: updatedSteps,
-        },
+      await withSyncStatus(async () => {
+        const currentEnv = await activeRepo.getTimetable();
+        const tt = currentEnv?.data ?? DEFAULT_TIMETABLE_DATA;
+        const nextClasses = tt.classes.map((c) =>
+          c.id === classId
+            ? { ...c, day: next.day, start: next.start, end: next.end }
+            : c
+        );
+        await activeRepo.saveTimetable({ ...tt, classes: nextClasses });
+        await refreshWithRepo(activeRepo);
       });
-      await refreshWithRepo(activeRepo);
     },
-    [activeRepo, refreshWithRepo]
+    [activeRepo, refreshWithRepo, withSyncStatus]
   );
 
-  const loadSampleSemester = useCallback(async () => {
-    await loadSampleSemesterIntoRepo(activeRepo, getTodayMY());
-    await refreshWithRepo(activeRepo);
-  }, [activeRepo, refreshWithRepo]);
+  const updateFixedClass = useCallback(
+    async (
+      classId: string,
+      patch: {
+        name?: string;
+        venue?: string;
+        day?: WeekdayIndex;
+        start?: string;
+        end?: string;
+        color?: CourseColorKey;
+      }
+    ) =>
+      withSyncStatus(async () => {
+        const currentEnv = await activeRepo.getTimetable();
+        const tt = currentEnv?.data ?? DEFAULT_TIMETABLE_DATA;
+        const nextClasses = tt.classes.map((c) => {
+          if (c.id !== classId) return c;
+          return {
+            ...c,
+            name: patch.name !== undefined ? patch.name.trim() || c.name : c.name,
+            venue:
+              patch.venue !== undefined
+                ? patch.venue.trim() || undefined
+                : c.venue,
+            day: patch.day !== undefined ? patch.day : c.day,
+            start: patch.start !== undefined ? patch.start : c.start,
+            end: patch.end !== undefined ? patch.end : c.end,
+            color: patch.color !== undefined ? patch.color : c.color,
+          };
+        });
+        await activeRepo.saveTimetable({ ...tt, classes: nextClasses });
+        await refreshWithRepo(activeRepo);
+      }),
+    [activeRepo, refreshWithRepo, withSyncStatus]
+  );
 
-  const clearAllData = useCallback(async () => {
-    await activeRepo.clearAll();
-    await refreshWithRepo(activeRepo);
-  }, [activeRepo, refreshWithRepo]);
+  const deleteFixedClass = useCallback(
+    async (classId: string) =>
+      withSyncStatus(async () => {
+        const currentEnv = await activeRepo.getTimetable();
+        const tt = currentEnv?.data ?? DEFAULT_TIMETABLE_DATA;
+        const nextClasses = tt.classes.filter((c) => c.id !== classId);
+        await activeRepo.saveTimetable({ ...tt, classes: nextClasses });
+        await refreshWithRepo(activeRepo);
+      }),
+    [activeRepo, refreshWithRepo, withSyncStatus]
+  );
+
+  const cancelClassForDate = useCallback(
+    async (classId: string, date: string) =>
+      withSyncStatus(async () => {
+        const currentEnv = await activeRepo.getTimetable();
+        const tt = currentEnv?.data ?? DEFAULT_TIMETABLE_DATA;
+        const already = (tt.cancelledClasses ?? []).some(
+          (c) => c.date === date && c.classId === classId
+        );
+        if (already) return;
+        const nextTt: TimetableData = {
+          ...tt,
+          cancelledClasses: [...(tt.cancelledClasses ?? []), { date, classId }],
+        };
+        await activeRepo.saveTimetable(nextTt);
+        await refreshWithRepo(activeRepo);
+      }),
+    [activeRepo, refreshWithRepo, withSyncStatus]
+  );
+
+  const restoreCancelledClassesForDate = useCallback(
+    async (date: string) =>
+      withSyncStatus(async () => {
+        const currentEnv = await activeRepo.getTimetable();
+        const tt = currentEnv?.data ?? DEFAULT_TIMETABLE_DATA;
+        const nextCancelled = (tt.cancelledClasses ?? []).filter(
+          (c) => c.date !== date
+        );
+        await activeRepo.saveTimetable({
+          ...tt,
+          cancelledClasses: nextCancelled,
+        });
+        await refreshWithRepo(activeRepo);
+      }),
+    [activeRepo, refreshWithRepo, withSyncStatus]
+  );
+
+  const updateClassSubjectColor = useCallback(
+    async (subjectName: string, color: CourseColorKey) =>
+      withSyncStatus(async () => {
+        const targetCode = extractCourseCode(subjectName);
+        const currentEnv = await activeRepo.getTimetable();
+        const tt = currentEnv?.data ?? DEFAULT_TIMETABLE_DATA;
+        const nextClasses = tt.classes.map((cls) =>
+          extractCourseCode(cls.name) === targetCode ? { ...cls, color } : cls
+        );
+        await activeRepo.saveTimetable({ ...tt, classes: nextClasses });
+        await refreshWithRepo(activeRepo);
+      }),
+    [activeRepo, refreshWithRepo, withSyncStatus]
+  );
+
+  const updatePlanColor = useCallback(
+    async (planId: string, color: CourseColorKey) =>
+      withSyncStatus(async () => {
+        const existing = await activeRepo.getPlan(planId);
+        if (!existing) return;
+        await activeRepo.updatePlan(planId, {
+          data: { ...existing.data, color },
+        });
+        await refreshWithRepo(activeRepo);
+      }),
+    [activeRepo, refreshWithRepo, withSyncStatus]
+  );
+
+  const blockGapAsBusy = useCallback(
+    async (date: string, start: string, end: string, note: string = "Rest / Busy") =>
+      withSyncStatus(async () => {
+        const currentEnv = await activeRepo.getTimetable();
+        const tt = currentEnv?.data ?? DEFAULT_TIMETABLE_DATA;
+        const nextTt: TimetableData = {
+          ...tt,
+          busy: [
+            ...tt.busy,
+            {
+              id: `busy_${Date.now().toString(36)}`,
+              date,
+              start,
+              end,
+              note,
+            },
+          ],
+        };
+        await activeRepo.saveTimetable(nextTt);
+        await refreshWithRepo(activeRepo);
+      }),
+    [activeRepo, refreshWithRepo, withSyncStatus]
+  );
+
+  const loadSampleSemester = useCallback(
+    async () =>
+      withSyncStatus(async () => {
+        await loadSampleSemesterIntoRepo(activeRepo, getTodayMY());
+        await refreshWithRepo(activeRepo);
+      }),
+    [activeRepo, refreshWithRepo, withSyncStatus]
+  );
+
+  const clearAllData = useCallback(
+    async () =>
+      withSyncStatus(async () => {
+        await activeRepo.clearAll();
+        await refreshWithRepo(activeRepo);
+      }),
+    [activeRepo, refreshWithRepo, withSyncStatus]
+  );
 
   const value = useMemo<LapangContextValue>(
     () => ({
       repo: activeRepo,
       session,
+      syncStatus,
       timetableEnv,
       plans,
       isReady,
@@ -315,12 +732,23 @@ export function LapangProvider({ children }: { children: React.ReactNode }) {
       saveAllPlans,
       reshufflePlans,
       toggleSessionDone,
+      pushSessionByOneDay,
+      moveStudySession,
+      moveFixedClass,
+      updateFixedClass,
+      deleteFixedClass,
+      cancelClassForDate,
+      restoreCancelledClassesForDate,
+      updateClassSubjectColor,
+      updatePlanColor,
+      blockGapAsBusy,
       loadSampleSemester,
       clearAllData,
     }),
     [
       activeRepo,
       session,
+      syncStatus,
       timetableEnv,
       plans,
       isReady,
@@ -335,6 +763,16 @@ export function LapangProvider({ children }: { children: React.ReactNode }) {
       saveAllPlans,
       reshufflePlans,
       toggleSessionDone,
+      pushSessionByOneDay,
+      moveStudySession,
+      moveFixedClass,
+      updateFixedClass,
+      deleteFixedClass,
+      cancelClassForDate,
+      restoreCancelledClassesForDate,
+      updateClassSubjectColor,
+      updatePlanColor,
+      blockGapAsBusy,
       loadSampleSemester,
       clearAllData,
     ]

@@ -67,6 +67,7 @@ export function buildSampleSemester(today: string): {
     ],
     daysOff: [],
     busy: [],
+    cancelledClasses: [],
   };
 
   const fypDue = addDays(today, 8);

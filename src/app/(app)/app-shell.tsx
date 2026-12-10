@@ -7,10 +7,12 @@ import {
   CalendarDays,
   Clock,
   Cloud,
+  CloudOff,
   HardDrive,
   LayoutGrid,
   ListChecks,
   Plus,
+  RefreshCw,
   Settings,
 } from "lucide-react";
 import { useLapang } from "@/components/providers/lapang-provider";
@@ -37,11 +39,51 @@ function LapangLogoMark() {
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const { session } = useLapang();
+  const { session, syncStatus } = useLapang();
 
   function isRouteActive(href: string) {
     if (href === "/") return pathname === "/" || pathname.startsWith("/focus");
     return pathname === href || pathname.startsWith(`${href}/`);
+  }
+
+  function renderSyncPill() {
+    if (syncStatus === "offline") {
+      return (
+        <span className="inline-flex items-center gap-1 rounded-full border border-urgent-border bg-urgent-bg px-2 py-0.5 font-mono text-[10px] font-bold text-urgent-ink">
+          <CloudOff className="h-3 w-3 text-urgent" />
+          Offline
+        </span>
+      );
+    }
+    if (syncStatus === "syncing") {
+      return (
+        <span className="inline-flex items-center gap-1 rounded-full bg-[#E0F2FE] px-2 py-0.5 font-mono text-[10px] font-bold text-[#0369A1]">
+          <RefreshCw className="h-2.5 w-2.5 animate-spin" />
+          Syncing
+        </span>
+      );
+    }
+    if (syncStatus === "error") {
+      return (
+        <span className="inline-flex items-center gap-1 rounded-full border border-danger-border bg-danger-bg px-2 py-0.5 font-mono text-[10px] font-bold text-danger-ink">
+          Retry sync
+        </span>
+      );
+    }
+    if (session.mode === "firebase") {
+      return (
+        <span className="inline-flex items-center gap-1 rounded-full bg-teal-soft px-2 py-0.5 font-mono text-[10px] font-bold text-teal-dark">
+          <Cloud className="h-3 w-3 text-teal" />
+          Synced
+        </span>
+      );
+    }
+    return (
+      <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 font-mono text-[10px] font-semibold text-ink-secondary">
+        <HardDrive className="h-3 w-3" />
+        Local
+      </span>
+    );
   }
 
   return (
@@ -65,7 +107,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <div className="px-4 pt-4">
           <Link
             href="/start"
-            className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-[10px] bg-teal px-4 py-2.5 text-sm font-bold text-white transition-colors duration-150 hover:bg-teal-hover"
+            className="pressable flex min-h-[44px] w-full items-center justify-center gap-2 rounded-[10px] bg-teal px-4 py-2.5 text-sm font-bold text-white hover:bg-teal-hover"
           >
             <Plus className="h-4 w-4 stroke-[2.5]" />
             Add brief
@@ -80,7 +122,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <Link
                 key={item.href}
                 href={item.href}
-                className={`flex min-h-[44px] items-center gap-3 rounded-[10px] px-3.5 py-2.5 text-sm transition-colors duration-150 ${
+                className={`pressable flex min-h-[44px] items-center gap-3 rounded-[10px] px-3.5 py-2.5 text-sm ${
                   active
                     ? "bg-teal-soft font-bold text-teal-dark"
                     : "font-medium text-ink-secondary hover:bg-muted hover:text-ink"
@@ -100,7 +142,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <div className="border-t border-line p-3">
           <Link
             href="/settings"
-            className={`flex min-h-[44px] items-center justify-between rounded-[10px] px-3.5 py-2.5 text-sm transition-colors duration-150 ${
+            className={`pressable flex min-h-[44px] items-center justify-between rounded-[10px] px-3.5 py-2.5 text-sm ${
               pathname.startsWith("/settings")
                 ? "bg-teal-soft font-bold text-teal-dark"
                 : "font-medium text-ink-secondary hover:bg-muted hover:text-ink"
@@ -110,37 +152,27 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <Settings className="h-[18px] w-[18px] text-ink-subtle" />
               Settings
             </span>
-            <span
-              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-mono text-[10px] font-semibold ${
-                session.mode === "firebase"
-                  ? "bg-teal-soft text-teal-dark"
-                  : "bg-muted text-ink-secondary"
-              }`}
-            >
-              {session.mode === "firebase" ? (
-                <Cloud className="h-3 w-3 text-teal" />
-              ) : (
-                <HardDrive className="h-3 w-3" />
-              )}
-              {session.mode === "firebase" ? "Synced" : "Local"}
-            </span>
+            {renderSyncPill()}
           </Link>
         </div>
       </aside>
 
       {/* Mobile Top Utility Bar */}
       <header className="sticky top-0 z-20 flex items-center justify-between border-b border-line bg-surface px-4 py-2.5 md:hidden">
-        <Link href="/" className="flex items-center gap-2">
-          <LapangLogoMark />
-          <span className="text-base font-extrabold tracking-[-0.02em] text-ink">
-            Lapang
-          </span>
-        </Link>
+        <div className="flex items-center gap-2">
+          <Link href="/" className="flex items-center gap-2">
+            <LapangLogoMark />
+            <span className="text-base font-extrabold tracking-[-0.02em] text-ink">
+              Lapang
+            </span>
+          </Link>
+          {syncStatus !== "idle" && renderSyncPill()}
+        </div>
 
         <div className="flex items-center gap-2">
           <Link
             href="/start"
-            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-[10px] bg-teal px-3 py-1.5 text-xs font-bold text-white transition-colors duration-150 active:bg-teal-hover"
+            className="pressable inline-flex min-h-[38px] items-center gap-1.5 rounded-[10px] bg-teal px-3 py-1.5 text-xs font-bold text-white active:bg-teal-hover"
           >
             <Plus className="h-3.5 w-3.5 stroke-[2.5]" />
             Add brief
@@ -148,7 +180,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <Link
             href="/settings"
             aria-label="Settings"
-            className={`inline-flex h-[38px] w-[38px] items-center justify-center rounded-[10px] border transition-colors duration-150 ${
+            className={`pressable inline-flex h-[38px] w-[38px] items-center justify-center rounded-[10px] border ${
               pathname.startsWith("/settings")
                 ? "border-teal bg-teal-soft text-teal-dark"
                 : "border-line bg-surface text-ink-secondary"
@@ -179,7 +211,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <Link
                 key={item.href}
                 href={item.href}
-                className={`flex min-h-[48px] flex-col items-center justify-center gap-1 rounded-[10px] py-1.5 transition-colors duration-150 ${
+                className={`pressable flex min-h-[48px] flex-col items-center justify-center gap-1 rounded-[10px] py-1.5 ${
                   active
                     ? "bg-teal-soft font-bold text-teal-dark"
                     : "font-medium text-ink-subtle"

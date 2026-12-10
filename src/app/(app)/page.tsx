@@ -13,7 +13,16 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { useLapang } from "@/components/providers/lapang-provider";
-import { COURSE_COLORS } from "@/lib/courseColors";
+import {
+  ScheduleBottomSheet,
+  ScheduleSheetItem,
+} from "@/components/schedule-sheet";
+import { SlidingSegmented } from "@/components/sliding-segmented";
+import {
+  COURSE_COLORS,
+  CourseColorKey,
+  pickCourseColor,
+} from "@/lib/courseColors";
 import {
   formatDisplayDate,
   formatDisplayTime,
@@ -22,9 +31,13 @@ import {
   getWeekdayIndex,
 } from "@/lib/dates";
 import { computeDayFreeBlocks } from "@/lib/schedule/freeTime";
-import { pullNextSessionIntoGap } from "@/lib/schedule/move";
 import { collectReservedSlotsFromPlans } from "@/lib/schedule/multiPlan";
-import { durationHours, durationMinutes, timeToMinutes } from "@/lib/schedule/time";
+import {
+  durationHours,
+  durationMinutes,
+  minutesToTime,
+  timeToMinutes,
+} from "@/lib/schedule/time";
 import { DEFAULT_TIMETABLE_DATA } from "@/lib/schedule/types";
 
 const PX_PER_HOUR = 48;
@@ -45,6 +58,9 @@ export default function NowPage() {
     plans,
     isReady,
     toggleSessionDone,
+    moveStudySession,
+    moveFixedClass,
+    restoreCancelledClassesForDate,
     reshufflePlans,
     saveAllPlans,
     loadSampleSemester,
@@ -55,8 +71,22 @@ export default function NowPage() {
   const [scheduleMode, setScheduleMode] = useState<"timeline" | "list">(
     "timeline"
   );
+  const [sheetItem, setSheetItem] = useState<ScheduleSheetItem | null>(null);
+  const [dragState, setDragState] = useState<{
+    kind: "class" | "session";
+    id: string;
+    pointerId: number;
+    startClientY: number;
+    origStartMin: number;
+    origEndMin: number;
+    deltaMin: number;
+    moved: boolean;
+    label: string;
+    planId?: string;
+    stepId?: string;
+    sessionId?: string;
+  } | null>(null);
 
-  // Keep live Google Calendar time indicator accurate every 30s
   useEffect(() => {
     const id = window.setInterval(() => {
       setToday(getTodayMY());
@@ -74,22 +104,25 @@ export default function NowPage() {
         const colorKey = plan.data.color ?? "teal";
         const token = COURSE_COLORS[colorKey];
         const label = plan.data.shortLabel ?? plan.title;
+        const dueDate = plan.data.deliverables[0]?.due_date ?? null;
         return plan.data.steps.flatMap((step) => {
-          const rubricWeight = plan.data.rubric.find(
+          const rubric = plan.data.rubric.find(
             (r) =>
               step.linked_criterion &&
               r.criterion.toLowerCase() === step.linked_criterion.toLowerCase()
-          )?.weight_percent;
+          );
 
           return step.sessions.map((session) => ({
             planId: plan.id,
             planTitle: plan.title,
             shortLabel: label,
             color: token,
+            dueDate,
             stepId: step.id,
             stepTitle: step.title,
             linkedCriterion: step.linked_criterion,
-            rubricWeight: rubricWeight ?? null,
+            rubricWeight: rubric?.weight_percent ?? null,
+            rubricQuote: rubric?.source_quote ?? null,
             session,
           }));
         });
@@ -102,10 +135,22 @@ export default function NowPage() {
     [allFlattenedSessions, today]
   );
 
-  const todaysClasses = useMemo(
-    () => tt.classes.filter((c) => c.day === weekday),
-    [tt.classes, weekday]
+  const cancelledTodayCount = useMemo(
+    () =>
+      (tt.cancelledClasses ?? []).filter((c) => c.date === today).length,
+    [tt.cancelledClasses, today]
   );
+
+  const todaysClasses = useMemo(() => {
+    const cancelledToday = new Set(
+      (tt.cancelledClasses ?? [])
+        .filter((c) => c.date === today)
+        .map((c) => c.classId)
+    );
+    return tt.classes.filter(
+      (c) => c.day === weekday && !cancelledToday.has(c.id)
+    );
+  }, [tt.classes, tt.cancelledClasses, weekday, today]);
 
   const reservedSlots = useMemo(
     () => collectReservedSlotsFromPlans(plans),
@@ -125,7 +170,6 @@ export default function NowPage() {
     [today, tt, now, reservedSlots]
   );
 
-  // Compute Google Calendar hourly bounds cleanly around studyWindow + today's events
   const { startHour, endHour } = useMemo(() => {
     let minHr = Math.floor(timeToMinutes(tt.studyWindow.start) / 60);
     let maxHr = Math.ceil(timeToMinutes(tt.studyWindow.end) / 60);
@@ -146,9 +190,9 @@ export default function NowPage() {
   if (!isReady) {
     return (
       <div className="space-y-4">
-        <div className="h-7 w-40 rounded-lg bg-muted" />
-        <div className="h-44 w-full rounded-2xl border border-line bg-surface" />
-        <div className="h-80 w-full rounded-2xl border border-line bg-surface" />
+        <div className="h-7 w-40 animate-pulse rounded-lg bg-muted" />
+        <div className="h-40 w-full animate-pulse rounded-2xl border border-line bg-surface" />
+        <div className="h-80 w-full animate-pulse rounded-2xl border border-line bg-surface" />
       </div>
     );
   }
@@ -183,7 +227,7 @@ export default function NowPage() {
           <div className="mt-5 flex flex-col gap-2.5 sm:flex-row">
             <Link
               href="/timetable"
-              className="inline-flex min-h-[44px] flex-1 items-center justify-center rounded-[10px] bg-teal px-4 py-2.5 text-sm font-bold text-white transition-colors duration-150 hover:bg-teal-hover"
+              className="pressable inline-flex min-h-[44px] flex-1 items-center justify-center rounded-[10px] bg-teal px-4 py-2.5 text-sm font-bold text-white hover:bg-teal-hover"
             >
               Set up timetable
             </Link>
@@ -193,7 +237,7 @@ export default function NowPage() {
                 await loadSampleSemester();
                 toast.success("Loaded sample Malaysian semester");
               }}
-              className="inline-flex min-h-[44px] flex-1 cursor-pointer items-center justify-center gap-2 rounded-[10px] border border-line-strong bg-surface px-4 py-2.5 text-sm font-semibold text-ink transition-colors duration-150 hover:bg-muted"
+              className="pressable inline-flex min-h-[44px] flex-1 cursor-pointer items-center justify-center gap-2 rounded-[10px] border border-line-strong bg-surface px-4 py-2.5 text-sm font-semibold text-ink hover:bg-muted"
             >
               <Sparkles className="h-4 w-4 text-teal" />
               Try sample semester
@@ -224,10 +268,34 @@ export default function NowPage() {
         : a.session.date.localeCompare(b.session.date)
     );
   const upNext = upcomingIncomplete[0];
-  const hasFuturePullable = upcomingIncomplete.some(
-    (s) => s.session.date > today
-  );
   const doneCount = todaysSessions.filter((s) => s.session.done).length;
+  const allTodayDone =
+    todaysSessions.length > 0 && doneCount === todaysSessions.length;
+  const todaysRemainingLapangHours =
+    Math.round(
+      (todaysFreeGaps.reduce((sum, g) => sum + g.durationMin, 0) / 60) * 10
+    ) / 10;
+
+  function openSessionSheet(item: (typeof allFlattenedSessions)[number]) {
+    setSheetItem({
+      kind: "session",
+      planId: item.planId,
+      planTitle: item.planTitle,
+      shortLabel: item.shortLabel,
+      color: item.color,
+      stepId: item.stepId,
+      stepTitle: item.stepTitle,
+      sessionId: item.session.id,
+      date: item.session.date,
+      start: item.session.start,
+      end: item.session.end,
+      done: item.session.done,
+      dueDate: item.dueDate,
+      rubricCriterion: item.linkedCriterion,
+      rubricWeight: item.rubricWeight,
+      rubricQuote: item.rubricQuote,
+    });
+  }
 
   function getUpNextTimingBadge(item: (typeof upcomingIncomplete)[number]) {
     if (item.session.date > today) {
@@ -246,41 +314,55 @@ export default function NowPage() {
       toast.info("Add an assignment brief first.");
       return;
     }
+    const prevPlans = plans;
     const res = await reshufflePlans();
     if (res.totalUnscheduledHours > 0) {
       toast.warning(
-        `Reshuffled ${res.totalScheduledHours}h (${res.totalUnscheduledHours}h didn't fit before deadline)`
+        `Reshuffled ${res.totalScheduledHours}h (${res.totalUnscheduledHours}h exceeds daily cap)`,
+        {
+          action: {
+            label: "Undo",
+            onClick: () => {
+              void saveAllPlans(prevPlans);
+            },
+          },
+        }
       );
     } else {
       toast.success(
-        `Reshuffled ${res.totalScheduledHours}h cleanly across open gaps`
+        `Reshuffled ${res.totalScheduledHours}h across open gaps · 0 clashes`,
+        {
+          action: {
+            label: "Undo",
+            onClick: () => {
+              void saveAllPlans(prevPlans);
+            },
+          },
+        }
       );
     }
   }
 
-  async function handlePullGap(gapStart: string, gapEnd: string) {
-    const pulled = pullNextSessionIntoGap({
-      plans,
-      timetable: tt,
-      gapDate: today,
-      gapStart,
-      gapEnd,
-      today,
-      now,
-    });
-    if (!pulled) {
-      toast.info(
-        "No future sessions can be pulled into this gap (daily cap reached or no upcoming tasks)."
-      );
-      return;
-    }
-    await saveAllPlans(pulled.updatedPlans);
+  async function handleQuickToggleDone(
+    item: (typeof allFlattenedSessions)[number]
+  ) {
+    const wasDone = item.session.done;
+    await toggleSessionDone(item.planId, item.stepId, item.session.id);
     toast.success(
-      `Pulled "${pulled.pulledTitle}" into ${formatDisplayTime(pulled.placedStart)}`
+      wasDone
+        ? `Marked "${item.stepTitle}" undone`
+        : `"${item.stepTitle}" marked done`,
+      {
+        action: {
+          label: "Undo",
+          onClick: () => {
+            void toggleSessionDone(item.planId, item.stepId, item.session.id);
+          },
+        },
+      }
     );
   }
 
-  // Google Calendar timeline math
   const hours = Array.from(
     { length: endHour - startHour },
     (_, i) => startHour + i
@@ -289,11 +371,126 @@ export default function NowPage() {
   const minToY = (mins: number) =>
     TOP_PAD + ((mins - startHour * 60) / 60) * PX_PER_HOUR;
 
+  function beginDrag(
+    e: React.PointerEvent<HTMLButtonElement>,
+    info: {
+      kind: "class" | "session";
+      id: string;
+      start: string;
+      end: string;
+      label: string;
+      planId?: string;
+      stepId?: string;
+      sessionId?: string;
+    }
+  ) {
+    if (e.button !== 0) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    setDragState({
+      kind: info.kind,
+      id: info.id,
+      pointerId: e.pointerId,
+      startClientY: e.clientY,
+      origStartMin: timeToMinutes(info.start),
+      origEndMin: timeToMinutes(info.end),
+      deltaMin: 0,
+      moved: false,
+      label: info.label,
+      planId: info.planId,
+      stepId: info.stepId,
+      sessionId: info.sessionId,
+    });
+  }
+
+  function updateDrag(e: React.PointerEvent<HTMLButtonElement>) {
+    if (!dragState || dragState.pointerId !== e.pointerId) return;
+    const rawDy = e.clientY - dragState.startClientY;
+    const isMoved = dragState.moved || Math.abs(rawDy) >= 6;
+    if (!isMoved) return;
+
+    const rawDeltaMin = Math.round((rawDy / PX_PER_HOUR) * 4) * 15;
+    const minDelta = startHour * 60 - dragState.origStartMin;
+    const maxDelta = endHour * 60 - dragState.origEndMin;
+    const clampedDelta = Math.max(minDelta, Math.min(maxDelta, rawDeltaMin));
+
+    if (clampedDelta !== dragState.deltaMin || !dragState.moved) {
+      setDragState((prev) =>
+        prev ? { ...prev, deltaMin: clampedDelta, moved: true } : null
+      );
+    }
+  }
+
+  async function finishDrag(
+    e: React.PointerEvent<HTMLButtonElement>,
+    onTap: () => void
+  ) {
+    if (!dragState || dragState.pointerId !== e.pointerId) return;
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+    const snap = dragState;
+    setDragState(null);
+
+    if (!snap.moved || snap.deltaMin === 0) {
+      if (!snap.moved) onTap();
+      return;
+    }
+
+    const newStart = minutesToTime(snap.origStartMin + snap.deltaMin);
+    const newEnd = minutesToTime(snap.origEndMin + snap.deltaMin);
+    const oldStart = minutesToTime(snap.origStartMin);
+    const oldEnd = minutesToTime(snap.origEndMin);
+
+    if (snap.kind === "class") {
+      await moveFixedClass(snap.id, {
+        day: weekday,
+        start: newStart,
+        end: newEnd,
+      });
+      toast.success(
+        `Moved "${snap.label}" to ${formatDisplayTime(newStart)} – ${formatDisplayTime(newEnd)}`,
+        {
+          action: {
+            label: "Undo",
+            onClick: () => {
+              void moveFixedClass(snap.id, {
+                day: weekday,
+                start: oldStart,
+                end: oldEnd,
+              });
+            },
+          },
+        }
+      );
+    } else if (snap.planId && snap.stepId && snap.sessionId) {
+      const { planId, stepId, sessionId } = snap;
+      await moveStudySession(planId, stepId, sessionId, {
+        date: today,
+        start: newStart,
+        end: newEnd,
+      });
+      toast.success(
+        `Moved "${snap.label}" to ${formatDisplayTime(newStart)} – ${formatDisplayTime(newEnd)}`,
+        {
+          action: {
+            label: "Undo",
+            onClick: () => {
+              void moveStudySession(planId, stepId, sessionId, {
+                date: today,
+                start: oldStart,
+                end: oldEnd,
+              });
+            },
+          },
+        }
+      );
+    }
+  }
+
   const nowMin = timeToMinutes(now);
   const showNowLine = nowMin >= startHour * 60 && nowMin <= endHour * 60;
   const nowY = minToY(nowMin);
 
-  // List fallback entries
   type ListEntry =
     | {
         kind: "class";
@@ -302,6 +499,7 @@ export default function NowPage() {
         end: string;
         title: string;
         venue?: string;
+        color?: CourseColorKey;
       }
     | {
         kind: "session";
@@ -320,6 +518,7 @@ export default function NowPage() {
       end: c.end,
       title: c.name,
       venue: c.venue,
+      color: c.color,
     })),
     ...todaysSessions.map((item) => ({
       kind: "session" as const,
@@ -352,7 +551,7 @@ export default function NowPage() {
         <button
           type="button"
           onClick={handleReshuffle}
-          className="inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-full border border-line bg-surface px-3.5 py-1.5 text-xs font-semibold text-ink transition-colors duration-150 hover:bg-muted"
+          className="pressable inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-full border border-line bg-surface px-3.5 py-1.5 text-xs font-semibold text-ink hover:bg-muted"
         >
           <RefreshCw className="h-3.5 w-3.5 text-teal" />
           Reshuffle
@@ -367,22 +566,49 @@ export default function NowPage() {
             <span>
               {overdueSessionsCount > 0
                 ? `${overdueSessionsCount} past session(s) missed — reshuffle into fresh gaps.`
-                : `${totalUnscheduledHours}h couldn't fit under your ${tt.maxHoursPerDay}h daily cap.`}
+                : `${totalUnscheduledHours}h exceeds your ${tt.maxHoursPerDay}h daily cap.`}
             </span>
           </div>
-          {overdueSessionsCount > 0 && (
+          {overdueSessionsCount > 0 ? (
             <button
               type="button"
               onClick={handleReshuffle}
-              className="shrink-0 cursor-pointer rounded-lg border border-urgent-border bg-surface px-2.5 py-1 text-xs font-bold text-urgent"
+              className="pressable shrink-0 cursor-pointer rounded-lg border border-urgent-border bg-surface px-2.5 py-1 text-xs font-bold text-urgent"
             >
               Fix now
             </button>
+          ) : (
+            <Link
+              href="/timetable"
+              className="pressable shrink-0 rounded-lg border border-urgent-border bg-surface px-2.5 py-1 text-xs font-bold text-urgent"
+            >
+              Adjust cap
+            </Link>
           )}
         </section>
       )}
 
-      {/* Compact Up Next Hero Card (Matches Figma 01b) */}
+      {/* Calm Day-Complete Celebration Banner (UX Feedback #5) */}
+      {allTodayDone && (
+        <section className="flex items-center gap-3.5 rounded-[14px] border-[1.5px] border-teal bg-teal-soft px-4 py-3.5">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-teal text-white">
+            <Check className="h-5 w-5 stroke-[2.5]" />
+          </div>
+          <div className="min-w-0">
+            <p className="text-sm font-extrabold text-teal-dark">
+              All {todaysSessions.length} session(s) done for{" "}
+              {formatDisplayDate(today)}
+            </p>
+            <p className="text-xs font-medium text-ink">
+              {todaysRemainingLapangHours > 0
+                ? `You earned ${todaysRemainingLapangHours}h of guilt-free lapang today. Rest up or tap a gap to pull work ahead.`
+                : "Everything scheduled for today is wrapped up."}
+            </p>
+          </div>
+        </section>
+      )}
+
+      {/* Compact Up Next Hero Card */}
       {upNext ? (
         <section className="rounded-[14px] border-[1.5px] border-teal bg-surface p-3.5 sm:p-4">
           <div className="flex items-center justify-between gap-2">
@@ -404,39 +630,38 @@ export default function NowPage() {
             </span>
           </div>
 
-          <h2 className="mt-2.5 text-[15px] leading-snug font-bold text-ink">
-            {upNext.stepTitle}
-          </h2>
-          <p className="mt-0.5 font-mono text-[11px] font-medium text-ink-secondary">
-            {formatDisplayTime(upNext.session.start)} –{" "}
-            {formatDisplayTime(upNext.session.end)} ·{" "}
-            {formatDurationLabel(upNext.session.start, upNext.session.end)}
-            {upNext.rubricWeight !== null
-              ? ` · ${upNext.rubricWeight}% Rubric`
-              : upNext.linkedCriterion
-                ? ` · ${upNext.linkedCriterion}`
-                : ""}
-          </p>
+          <button
+            type="button"
+            onClick={() => openSessionSheet(upNext)}
+            className="mt-2.5 block w-full cursor-pointer text-left"
+          >
+            <h2 className="text-[15px] leading-snug font-bold text-ink hover:text-teal-dark">
+              {upNext.stepTitle}
+            </h2>
+            <p className="mt-0.5 font-mono text-[11px] font-medium text-ink-secondary">
+              {formatDisplayTime(upNext.session.start)} –{" "}
+              {formatDisplayTime(upNext.session.end)} ·{" "}
+              {formatDurationLabel(upNext.session.start, upNext.session.end)}
+              {upNext.rubricWeight !== null
+                ? ` · ${upNext.rubricWeight}% Rubric`
+                : upNext.linkedCriterion
+                  ? ` · ${upNext.linkedCriterion}`
+                  : ""}
+            </p>
+          </button>
 
           <div className="mt-3 flex items-center gap-2">
             <Link
               href={`/focus?planId=${encodeURIComponent(upNext.planId)}&stepId=${encodeURIComponent(upNext.stepId)}&sessionId=${encodeURIComponent(upNext.session.id)}`}
-              className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-[10px] bg-teal px-3.5 py-2 text-[13px] font-bold text-white transition-colors duration-150 hover:bg-teal-hover"
+              className="pressable inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-[10px] bg-teal px-3.5 py-2 text-[13px] font-bold text-white hover:bg-teal-hover"
             >
               <Play className="h-3.5 w-3.5 fill-current" />
               Start focus
             </Link>
             <button
               type="button"
-              onClick={async () => {
-                await toggleSessionDone(
-                  upNext.planId,
-                  upNext.stepId,
-                  upNext.session.id
-                );
-                toast.success("Session marked done");
-              }}
-              className="inline-flex min-h-[40px] cursor-pointer items-center justify-center gap-1.5 rounded-[10px] border border-line-strong bg-surface px-3.5 py-2 text-[13px] font-semibold text-ink transition-colors duration-150 hover:bg-muted"
+              onClick={() => handleQuickToggleDone(upNext)}
+              className="pressable inline-flex min-h-[40px] cursor-pointer items-center justify-center gap-1.5 rounded-[10px] border border-line-strong bg-surface px-3.5 py-2 text-[13px] font-semibold text-ink hover:bg-muted"
             >
               <Check className="h-3.5 w-3.5 text-teal" />
               Mark done
@@ -444,24 +669,26 @@ export default function NowPage() {
           </div>
         </section>
       ) : (
-        <section className="rounded-[14px] border border-line bg-surface p-4">
-          <p className="text-sm font-bold text-ink">
-            Nothing scheduled ahead—your lapang time is yours
-          </p>
-          <p className="mt-1 text-xs text-ink-secondary">
-            Drop a new assignment brief whenever your next coursework drops.
-          </p>
-          <Link
-            href="/start"
-            className="mt-3 inline-flex min-h-[38px] items-center gap-1.5 rounded-[10px] bg-teal-soft px-3.5 py-1.5 text-xs font-bold text-teal-dark"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            Add assignment brief
-          </Link>
-        </section>
+        !allTodayDone && (
+          <section className="rounded-[14px] border border-line bg-surface p-4">
+            <p className="text-sm font-bold text-ink">
+              Nothing scheduled ahead—your lapang time is yours
+            </p>
+            <p className="mt-1 text-xs text-ink-secondary">
+              Drop a new assignment brief whenever your next coursework drops.
+            </p>
+            <Link
+              href="/start"
+              className="pressable mt-3 inline-flex min-h-[38px] items-center gap-1.5 rounded-[10px] bg-teal-soft px-3.5 py-1.5 text-xs font-bold text-teal-dark"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Add assignment brief
+            </Link>
+          </section>
+        )
       )}
 
-      {/* Section Header + Timeline / List Toggle */}
+      {/* Section Header + Sliding Timeline / List Toggle */}
       <section className="space-y-2.5">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
@@ -474,38 +701,27 @@ export default function NowPage() {
             </span>
           </div>
 
-          <div className="inline-flex rounded-lg bg-muted p-0.5">
-            {(["timeline", "list"] as const).map((m) => (
-              <button
-                key={m}
-                type="button"
-                onClick={() => setScheduleMode(m)}
-                className={`cursor-pointer rounded-md px-2 py-0.5 font-mono text-[10px] font-bold uppercase ${
-                  scheduleMode === m
-                    ? "bg-surface text-ink"
-                    : "text-ink-secondary"
-                }`}
-              >
-                {m}
-              </button>
-            ))}
-          </div>
+          <SlidingSegmented
+            size="sm"
+            value={scheduleMode}
+            onChange={setScheduleMode}
+            options={[
+              { value: "timeline", label: "Timeline" },
+              { value: "list", label: "List" },
+            ]}
+          />
         </div>
 
         {scheduleMode === "timeline" ? (
-          /* Google Calendar Style Proportional Hourly Day View (Matches Figma 01b) */
           <div className="overflow-hidden rounded-[14px] border border-line bg-surface">
             <div
               style={{ height: `${timelineHeightPx}px` }}
               className="relative w-full"
             >
-              {/* Left Time Rail Divider */}
               <div className="pointer-events-none absolute inset-y-0 left-[54px] w-px bg-muted" />
 
-              {/* Hour Gridlines & Labels */}
               {hours.map((hr) => {
                 const y = minToY(hr * 60);
-                // Avoid colliding with the live Deep Teal current-time pill (Google Calendar behavior)
                 const hidesLabel =
                   showNowLine && Math.abs(nowMin - hr * 60) < 22;
                 return (
@@ -524,9 +740,9 @@ export default function NowPage() {
                 );
               })}
 
-              {/* Event Track (Fixed Classes + Study Sessions + Dashed Lapang Gaps) */}
+              {/* Interactive Proportional Event Track (Every block opens smooth Vaul bottom sheet!) */}
               <div className="absolute inset-y-0 right-2 left-[62px]">
-                {/* Fixed University Classes */}
+                {/* Fixed University Classes (Drag vertically to reschedule, tap to open sheet) */}
                 {todaysClasses.map((cls) => {
                   const sMin = timeToMinutes(cls.start);
                   const eMin = timeToMinutes(cls.end);
@@ -535,31 +751,99 @@ export default function NowPage() {
                     34,
                     ((eMin - sMin) / 60) * PX_PER_HOUR - 4
                   );
+                  const col =
+                    COURSE_COLORS[cls.color ?? pickCourseColor(cls.name)];
+                  const isDragging =
+                    dragState?.kind === "class" &&
+                    dragState.id === cls.id &&
+                    dragState.moved;
+                  const dragDyPx = isDragging
+                    ? (dragState.deltaMin / 60) * PX_PER_HOUR
+                    : 0;
+                  const liveStart = isDragging
+                    ? minutesToTime(sMin + dragState.deltaMin)
+                    : cls.start;
+                  const liveEnd = isDragging
+                    ? minutesToTime(eMin + dragState.deltaMin)
+                    : cls.end;
+
                   return (
-                    <div
+                    <button
                       key={cls.id}
-                      style={{ top: `${top}px`, height: `${height}px` }}
-                      className="absolute inset-x-0 flex items-start justify-between gap-2 overflow-hidden rounded-[10px] border border-class-border bg-class-bg px-3 py-2"
+                      type="button"
+                      onPointerDown={(e) =>
+                        beginDrag(e, {
+                          kind: "class",
+                          id: cls.id,
+                          start: cls.start,
+                          end: cls.end,
+                          label: cls.name,
+                        })
+                      }
+                      onPointerMove={updateDrag}
+                      onPointerUp={(e) =>
+                        finishDrag(e, () =>
+                          setSheetItem({
+                            kind: "class",
+                            classId: cls.id,
+                            date: today,
+                            name: cls.name,
+                            start: cls.start,
+                            end: cls.end,
+                            venue: cls.venue,
+                            color: cls.color,
+                          })
+                        )
+                      }
+                      onPointerCancel={() => setDragState(null)}
+                      style={{
+                        top: `${top}px`,
+                        height: `${height}px`,
+                        backgroundColor: col.bg,
+                        borderColor: isDragging ? "#0D7482" : col.border,
+                        transform: isDragging
+                          ? `translateY(${dragDyPx}px) scale(1.015)`
+                          : undefined,
+                      }}
+                      className={`absolute inset-x-0 flex touch-none select-none items-start justify-between gap-2 overflow-hidden rounded-[10px] border px-3 py-2 text-left ${
+                        isDragging
+                          ? "z-20 cursor-grabbing ring-2 ring-teal"
+                          : "cursor-grab"
+                      }`}
                     >
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-xs font-bold text-ink">
-                          {cls.name}
-                        </p>
+                        <div className="flex items-center gap-1.5">
+                          <span
+                            className="h-2 w-2 shrink-0 rounded-full"
+                            style={{ backgroundColor: col.dot }}
+                          />
+                          <p className="truncate text-xs font-bold text-ink">
+                            {cls.name}
+                          </p>
+                        </div>
                         {height >= 44 && (
-                          <p className="mt-0.5 truncate font-mono text-[10px] font-medium text-class-ink">
-                            {cls.start} – {cls.end}
+                          <p
+                            style={{ color: col.ink }}
+                            className="mt-0.5 truncate font-mono text-[10px] font-medium opacity-85"
+                          >
+                            {liveStart} – {liveEnd}
                             {cls.venue ? ` · ${cls.venue}` : ""}
                           </p>
                         )}
                       </div>
-                      <span className="shrink-0 rounded-md bg-[#D6E0E8] px-1.5 py-0.5 font-mono text-[10px] font-bold text-class-ink uppercase">
-                        CLASS
+                      <span
+                        style={{ color: isDragging ? "#FFFFFF" : col.ink }}
+                        className={`shrink-0 rounded-md px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase ${
+                          isDragging ? "bg-teal" : "bg-surface/80"
+                        }`}
+                      >
+                        {isDragging ? `${liveStart}` : "CLASS"}
                       </span>
-                    </div>
+                    </button>
                   );
                 })}
 
-                {/* Open Lapang Free Gaps (Dashed Teal Blocks with inline + Pull) */}
+                {/* Open Lapang Free Gaps */}
                 {todaysFreeGaps.map((g, idx) => {
                   const top = minToY(g.startMin) + 2;
                   const height = Math.max(
@@ -567,10 +851,19 @@ export default function NowPage() {
                     ((g.endMin - g.startMin) / 60) * PX_PER_HOUR - 4
                   );
                   return (
-                    <div
+                    <button
                       key={`gap_${idx}_${g.start}`}
+                      type="button"
+                      onClick={() =>
+                        setSheetItem({
+                          kind: "gap",
+                          date: today,
+                          start: g.start,
+                          end: g.end,
+                        })
+                      }
                       style={{ top: `${top}px`, height: `${height}px` }}
-                      className="absolute inset-x-0 flex items-center justify-between gap-2 overflow-hidden rounded-[10px] border border-dashed border-teal bg-canvas/90 px-3 py-1.5"
+                      className="pressable absolute inset-x-0 flex cursor-pointer items-center justify-between gap-2 overflow-hidden rounded-[10px] border border-dashed border-teal bg-canvas/90 px-3 py-1.5 text-left hover:bg-teal-soft/50"
                     >
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-xs font-bold text-teal-dark">
@@ -578,24 +871,18 @@ export default function NowPage() {
                         </p>
                         {height >= 46 && (
                           <p className="truncate font-mono text-[10px] text-ink-subtle">
-                            {g.start} – {g.end} · Open free time
+                            {g.start} – {g.end} · Tap to pull work or rest
                           </p>
                         )}
                       </div>
-                      {hasFuturePullable && (
-                        <button
-                          type="button"
-                          onClick={() => handlePullGap(g.start, g.end)}
-                          className="inline-flex min-h-[28px] shrink-0 cursor-pointer items-center gap-1 rounded-md bg-teal-soft px-2 py-1 text-[10px] font-bold text-teal-dark transition-colors hover:bg-teal hover:text-white"
-                        >
-                          <ArrowDownToLine className="h-3 w-3" />+ Pull
-                        </button>
-                      )}
-                    </div>
+                      <span className="inline-flex min-h-[26px] shrink-0 items-center gap-1 rounded-md bg-teal-soft px-2 py-0.5 text-[10px] font-bold text-teal-dark">
+                        <ArrowDownToLine className="h-3 w-3" />+ Pull
+                      </span>
+                    </button>
                   );
                 })}
 
-                {/* Slotted Assignment Study Sessions */}
+                {/* Slotted Assignment Study Sessions (Drag vertically to reschedule, tap to open sheet) */}
                 {todaysSessions.map((item) => {
                   const sMin = timeToMinutes(item.session.start);
                   const eMin = timeToMinutes(item.session.end);
@@ -607,10 +894,41 @@ export default function NowPage() {
                   const isDone = item.session.done;
                   const isActiveUpNext =
                     upNext?.session.id === item.session.id && !isDone;
+                  const isDragging =
+                    dragState?.kind === "session" &&
+                    dragState.id === item.session.id &&
+                    dragState.moved;
+                  const dragDyPx = isDragging
+                    ? (dragState.deltaMin / 60) * PX_PER_HOUR
+                    : 0;
+                  const liveStart = isDragging
+                    ? minutesToTime(sMin + dragState.deltaMin)
+                    : item.session.start;
+                  const liveEnd = isDragging
+                    ? minutesToTime(eMin + dragState.deltaMin)
+                    : item.session.end;
 
                   return (
-                    <div
+                    <button
                       key={item.session.id}
+                      type="button"
+                      onPointerDown={(e) =>
+                        beginDrag(e, {
+                          kind: "session",
+                          id: item.session.id,
+                          start: item.session.start,
+                          end: item.session.end,
+                          label: item.stepTitle,
+                          planId: item.planId,
+                          stepId: item.stepId,
+                          sessionId: item.session.id,
+                        })
+                      }
+                      onPointerMove={updateDrag}
+                      onPointerUp={(e) =>
+                        finishDrag(e, () => openSessionSheet(item))
+                      }
+                      onPointerCancel={() => setDragState(null)}
                       style={{
                         top: `${top}px`,
                         height: `${height}px`,
@@ -619,14 +937,23 @@ export default function NowPage() {
                           : isActiveUpNext
                             ? "#E4F4F6"
                             : item.color.bg,
-                        borderColor: isDone
-                          ? "#D6E0E4"
-                          : isActiveUpNext
-                            ? "#0D7482"
-                            : item.color.dot,
-                        borderWidth: isActiveUpNext ? "1.5px" : "1px",
+                        borderColor: isDragging
+                          ? "#0D7482"
+                          : isDone
+                            ? "#D6E0E4"
+                            : isActiveUpNext
+                              ? "#0D7482"
+                              : item.color.dot,
+                        borderWidth: isActiveUpNext || isDragging ? "1.5px" : "1px",
+                        transform: isDragging
+                          ? `translateY(${dragDyPx}px) scale(1.015)`
+                          : undefined,
                       }}
-                      className="absolute inset-x-0 flex items-start justify-between gap-2 overflow-hidden rounded-[10px] border px-3 py-2"
+                      className={`absolute inset-x-0 flex touch-none select-none items-start justify-between gap-2 overflow-hidden rounded-[10px] border px-3 py-2 text-left ${
+                        isDragging
+                          ? "z-20 cursor-grabbing ring-2 ring-teal"
+                          : "cursor-grab"
+                      }`}
                     >
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-1.5">
@@ -634,21 +961,19 @@ export default function NowPage() {
                             className="h-1.5 w-1.5 shrink-0 rounded-full"
                             style={{ backgroundColor: item.color.dot }}
                           />
-                          <Link
-                            href={`/focus?planId=${encodeURIComponent(item.planId)}&stepId=${encodeURIComponent(item.stepId)}&sessionId=${encodeURIComponent(item.session.id)}`}
-                            className={`truncate text-xs hover:underline ${
+                          <p
+                            className={`truncate text-xs transition-colors duration-150 ${
                               isDone
                                 ? "font-medium text-ink-subtle line-through"
                                 : "font-bold text-ink"
                             }`}
                           >
                             {item.stepTitle}
-                          </Link>
+                          </p>
                         </div>
                         {height >= 46 && (
                           <p className="mt-0.5 truncate font-mono text-[10px] font-medium text-ink-secondary">
-                            {item.session.start} – {item.session.end} ·{" "}
-                            {item.shortLabel}
+                            {liveStart} – {liveEnd} · {item.shortLabel}
                             {item.rubricWeight !== null
                               ? ` · ${item.rubricWeight}%`
                               : ""}
@@ -656,39 +981,31 @@ export default function NowPage() {
                         )}
                       </div>
 
-                      <div className="flex shrink-0 items-center gap-1">
-                        {isActiveUpNext && (
-                          <Link
-                            href={`/focus?planId=${encodeURIComponent(item.planId)}&stepId=${encodeURIComponent(item.stepId)}&sessionId=${encodeURIComponent(item.session.id)}`}
-                            className="rounded-md bg-teal px-2 py-0.5 font-mono text-[10px] font-bold text-white uppercase"
-                          >
-                            NEXT
-                          </Link>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() =>
-                            toggleSessionDone(
-                              item.planId,
-                              item.stepId,
-                              item.session.id
-                            )
-                          }
-                          className={`cursor-pointer rounded-md px-2 py-0.5 text-[10px] font-bold ${
-                            isDone
+                      <span
+                        className={`shrink-0 rounded-md px-2 py-0.5 font-mono text-[10px] font-bold uppercase ${
+                          isDragging
+                            ? "bg-teal text-white"
+                            : isDone
                               ? "bg-teal-soft text-teal-dark"
-                              : "border border-line bg-surface/90 text-ink-secondary hover:bg-surface"
-                          }`}
-                        >
-                          {isDone ? "Done" : "Tick"}
-                        </button>
-                      </div>
-                    </div>
+                              : isActiveUpNext
+                                ? "bg-teal text-white"
+                                : "border border-line bg-surface/90 text-ink-secondary"
+                        }`}
+                      >
+                        {isDragging
+                          ? liveStart
+                          : isDone
+                            ? "Done"
+                            : isActiveUpNext
+                              ? "NEXT"
+                              : "Open"}
+                      </span>
+                    </button>
                   );
                 })}
               </div>
 
-              {/* Google Calendar Live Current Time Indicator */}
+              {/* Live Current Time Indicator */}
               {showNowLine && (
                 <div
                   style={{ top: `${nowY}px` }}
@@ -704,40 +1021,82 @@ export default function NowPage() {
             </div>
           </div>
         ) : (
-          /* Compact List View Fallback */
           <div className="space-y-2">
             {listEntries.map((entry) => {
               if (entry.kind === "class") {
                 const dur =
                   Math.round(durationHours(entry.start, entry.end) * 10) / 10;
+                const col =
+                  COURSE_COLORS[entry.color ?? pickCourseColor(entry.title)];
                 return (
-                  <div
+                  <button
                     key={entry.id}
-                    className="flex items-center gap-3 rounded-xl border border-class-border bg-class-bg px-3.5 py-3"
+                    type="button"
+                    onClick={() =>
+                      setSheetItem({
+                        kind: "class",
+                        classId: entry.id,
+                        date: today,
+                        name: entry.title,
+                        start: entry.start,
+                        end: entry.end,
+                        venue: entry.venue,
+                        color: entry.color,
+                      })
+                    }
+                    style={{
+                      backgroundColor: col.bg,
+                      borderColor: col.border,
+                    }}
+                    className="pressable flex w-full cursor-pointer items-center gap-3 rounded-xl border px-3.5 py-3 text-left"
                   >
-                    <span className="w-12 shrink-0 font-mono text-[11px] font-semibold text-class-ink">
+                    <span
+                      style={{ color: col.ink }}
+                      className="w-12 shrink-0 font-mono text-[11px] font-semibold"
+                    >
                       {entry.start}
                     </span>
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-[13px] font-semibold text-ink">
-                        {entry.title}
-                      </p>
-                      <p className="truncate text-[11px] text-class-ink">
+                      <div className="flex items-center gap-1.5">
+                        <span
+                          className="h-2 w-2 shrink-0 rounded-full"
+                          style={{ backgroundColor: col.dot }}
+                        />
+                        <p className="truncate text-[13px] font-semibold text-ink">
+                          {entry.title}
+                        </p>
+                      </div>
+                      <p
+                        style={{ color: col.ink }}
+                        className="truncate text-[11px] opacity-85"
+                      >
                         {entry.venue ? `${entry.venue} · ` : ""}
                         {dur}h fixed
                       </p>
                     </div>
-                    <span className="font-mono text-[10px] font-semibold text-class-ink uppercase">
+                    <span
+                      style={{ color: col.ink }}
+                      className="rounded bg-surface/80 px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase"
+                    >
                       CLASS
                     </span>
-                  </div>
+                  </button>
                 );
               }
               if (entry.kind === "gap") {
                 return (
-                  <div
+                  <button
                     key={entry.id}
-                    className="flex items-center gap-3 rounded-xl border border-dashed border-teal bg-canvas px-3.5 py-3"
+                    type="button"
+                    onClick={() =>
+                      setSheetItem({
+                        kind: "gap",
+                        date: today,
+                        start: entry.start,
+                        end: entry.end,
+                      })
+                    }
+                    className="pressable flex w-full cursor-pointer items-center gap-3 rounded-xl border border-dashed border-teal bg-canvas px-3.5 py-3 text-left"
                   >
                     <span className="w-12 shrink-0 font-mono text-[11px] font-semibold text-teal">
                       {entry.start}
@@ -751,24 +1110,20 @@ export default function NowPage() {
                         {formatDisplayTime(entry.end)}
                       </p>
                     </div>
-                    {hasFuturePullable && (
-                      <button
-                        type="button"
-                        onClick={() => handlePullGap(entry.start, entry.end)}
-                        className="inline-flex min-h-[32px] shrink-0 cursor-pointer items-center gap-1 rounded-lg bg-teal-soft px-2.5 py-1 text-[11px] font-bold text-teal-dark"
-                      >
-                        + Pull
-                      </button>
-                    )}
-                  </div>
+                    <span className="inline-flex min-h-[28px] shrink-0 items-center gap-1 rounded-lg bg-teal-soft px-2.5 py-1 text-[11px] font-bold text-teal-dark">
+                      + Pull
+                    </span>
+                  </button>
                 );
               }
               const { item } = entry;
               const isDone = item.session.done;
               return (
-                <div
+                <button
                   key={entry.id}
-                  className={`flex items-center gap-3 rounded-xl border px-3.5 py-3 ${
+                  type="button"
+                  onClick={() => openSessionSheet(item)}
+                  className={`pressable flex w-full cursor-pointer items-center gap-3 rounded-xl border px-3.5 py-3 text-left ${
                     isDone ? "border-line bg-muted" : "border-line bg-surface"
                   }`}
                 >
@@ -781,45 +1136,59 @@ export default function NowPage() {
                         className="h-2 w-2 shrink-0 rounded-full"
                         style={{ backgroundColor: item.color.dot }}
                       />
-                      <Link
-                        href={`/focus?planId=${encodeURIComponent(item.planId)}&stepId=${encodeURIComponent(item.stepId)}&sessionId=${encodeURIComponent(item.session.id)}`}
-                        className={`truncate text-[13px] hover:underline ${
+                      <p
+                        className={`truncate text-[13px] ${
                           isDone
                             ? "font-medium text-ink-subtle line-through"
                             : "font-semibold text-ink"
                         }`}
                       >
                         {item.stepTitle}
-                      </Link>
+                      </p>
                     </div>
                     <p className="truncate text-[11px] text-ink-subtle">
                       {item.shortLabel} ·{" "}
                       {formatDurationLabel(entry.start, entry.end)}
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      toggleSessionDone(
-                        item.planId,
-                        item.stepId,
-                        item.session.id
-                      )
-                    }
-                    className={`min-h-[32px] shrink-0 cursor-pointer rounded-lg px-2.5 py-1 text-[11px] font-bold ${
+                  <span
+                    className={`rounded-lg px-2.5 py-1 text-[11px] font-bold ${
                       isDone
                         ? "bg-teal-soft text-teal-dark"
                         : "border border-line bg-canvas text-ink-secondary"
                     }`}
                   >
-                    {isDone ? "Done" : "Tick"}
-                  </button>
-                </div>
+                    {isDone ? "Done" : "Open"}
+                  </span>
+                </button>
               );
             })}
           </div>
         )}
       </section>
+
+      {/* Restore Cancelled Classes Pill (Gap #4) */}
+      {cancelledTodayCount > 0 && (
+        <div className="flex items-center justify-between rounded-xl border border-line bg-surface px-3.5 py-2.5 text-xs">
+          <span className="text-ink-secondary">
+            {cancelledTodayCount} class{cancelledTodayCount > 1 ? "es" : ""}{" "}
+            cancelled today
+          </span>
+          <button
+            type="button"
+            onClick={async () => {
+              await restoreCancelledClassesForDate(today);
+              toast.success("Restored cancelled class(es) for today");
+            }}
+            className="pressable cursor-pointer rounded-lg bg-teal-soft px-2.5 py-1 text-xs font-bold text-teal-dark"
+          >
+            Restore
+          </button>
+        </div>
+      )}
+
+      {/* Unified Smooth Vaul Bottom Sheet */}
+      <ScheduleBottomSheet item={sheetItem} onClose={() => setSheetItem(null)} />
     </div>
   );
 }

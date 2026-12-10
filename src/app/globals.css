@@ -32,6 +32,11 @@
   --danger-bg: #fef2f2;
   --danger-border: #f5c2c2;
   --danger-ink: #991b1b;
+
+  /* Lapang Decisive Motion Curves */
+  --ease-enter: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-move: cubic-bezier(0.25, 1, 0.5, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 @theme inline {
@@ -89,16 +94,49 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* Reduced motion & Settings animations=off gate */
+/* Tactile flat press: 0ms down on :active, 140ms decisive release, kills 300ms mobile delay */
+.pressable {
+  touch-action: manipulation;
+  transition-property: transform, background-color, border-color, color, opacity;
+  transition-duration: 140ms;
+  transition-timing-function: var(--ease-enter);
+}
+
+.pressable:active {
+  transform: scale(0.98);
+  transition-duration: 0ms;
+}
+
+/* Smooth GPU-friendly collapsible panel via grid-template-rows */
+.collapsible-grid {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 200ms var(--ease-enter);
+}
+
+.collapsible-grid[data-open="true"] {
+  grid-template-rows: 1fr;
+}
+
+.collapsible-inner {
+  overflow: hidden;
+}
+
+/* Reduced motion: disable spatial travel while keeping color/opacity feedback */
 @media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
+  .pressable:active {
+    transform: none !important;
   }
+  .collapsible-grid {
+    transition-duration: 0.01ms !important;
+  }
+  [data-vaul-drawer] {
+    transition-duration: 0.01ms !important;
+  }
+}
+
+html[data-animations="off"] .pressable:active {
+  transform: none !important;
 }
 
 html[data-animations="off"] *,
