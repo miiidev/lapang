@@ -16,6 +16,8 @@ import {
   Settings,
 } from "lucide-react";
 import { useLapang } from "@/components/providers/lapang-provider";
+import { OfflineBanner } from "@/components/ux/offline-banner";
+import { ReminderScheduler } from "@/components/ux/reminder-scheduler";
 
 const NAV_ITEMS = [
   { href: "/", label: "Now", icon: Clock },
@@ -30,9 +32,9 @@ function LapangLogoMark() {
       aria-hidden="true"
       className="flex h-9 w-9 shrink-0 flex-col justify-center gap-[3px] rounded-[10px] bg-teal px-2"
     >
-      <span className="h-[4px] w-full rounded-full bg-[#9CD3DC]" />
+      <span className="h-[4px] w-full rounded-full bg-teal-tint" />
       <span className="h-[4px] w-3.5 rounded-full bg-surface" />
-      <span className="h-[4px] w-full rounded-full bg-[#9CD3DC]" />
+      <span className="h-[4px] w-full rounded-full bg-teal-tint" />
     </div>
   );
 }
@@ -57,7 +59,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     }
     if (syncStatus === "syncing") {
       return (
-        <span className="inline-flex items-center gap-1 rounded-full bg-[#E0F2FE] px-2 py-0.5 font-mono text-[10px] font-bold text-[#0369A1]">
+        <span className="inline-flex items-center gap-1 rounded-full bg-info-bg px-2 py-0.5 font-mono text-[10px] font-bold text-info-ink">
           <RefreshCw className="h-2.5 w-2.5 animate-spin" />
           Syncing
         </span>
@@ -107,7 +109,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <div className="px-4 pt-4">
           <Link
             href="/start"
-            className="pressable flex min-h-[44px] w-full items-center justify-center gap-2 rounded-[10px] bg-teal px-4 py-2.5 text-sm font-bold text-white hover:bg-teal-hover"
+            className="pressable flex min-h-[44px] w-full items-center justify-center gap-2 rounded-[10px] bg-teal px-4 py-2.5 text-sm font-bold text-on-brand hover:bg-teal-hover"
           >
             <Plus className="h-4 w-4 stroke-[2.5]" />
             Add brief
@@ -172,7 +174,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <div className="flex items-center gap-2">
           <Link
             href="/start"
-            className="pressable inline-flex min-h-[38px] items-center gap-1.5 rounded-[10px] bg-teal px-3 py-1.5 text-xs font-bold text-white active:bg-teal-hover"
+            className="pressable inline-flex min-h-[38px] items-center gap-1.5 rounded-[10px] bg-teal px-3 py-1.5 text-xs font-bold text-on-brand active:bg-teal-hover"
           >
             <Plus className="h-3.5 w-3.5 stroke-[2.5]" />
             Add brief
@@ -194,7 +196,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {/* Main Content Area */}
       <main className="flex-1 pb-24 md:pb-10 md:pl-60">
         <div className="mx-auto w-full max-w-2xl px-4 pt-5 sm:px-6 md:pt-8">
+          <OfflineBanner />
           {children}
+          <ReminderScheduler />
         </div>
       </main>
 

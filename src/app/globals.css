@@ -1,7 +1,8 @@
 @import "tailwindcss";
 
 :root {
-  /* Modern Flat · Deep Teal & Slate (Daylight Light-Only) */
+  /* Modern Flat · Deep Teal & Slate — Light (default) */
+  color-scheme: light;
   --bg-canvas: #f4f7f8;
   --bg-surface: #ffffff;
   --bg-muted: #e8eff1;
@@ -33,10 +34,75 @@
   --danger-border: #f5c2c2;
   --danger-ink: #991b1b;
 
+  --ink-on-brand: #ffffff;
+  --scrim: rgb(15 31 36 / 0.42);
+  --info-bg: #e0f2fe;
+  --info-ink: #0369a1;
+
+  /* Course palettes (dot · bg · border · ink) */
+  --course-teal-dot: #0d7482; --course-teal-bg: #e4f4f6; --course-teal-border: #9cd3dc; --course-teal-ink: #094e59;
+  --course-ocean-dot: #0284c7; --course-ocean-bg: #e0f2fe; --course-ocean-border: #7dd3fc; --course-ocean-ink: #0369a1;
+  --course-plum-dot: #7c3aed; --course-plum-bg: #f3e8ff; --course-plum-border: #d8b4fe; --course-plum-ink: #5b21b6;
+  --course-emerald-dot: #059669; --course-emerald-bg: #ecfdf5; --course-emerald-border: #6ee7b7; --course-emerald-ink: #065f46;
+  --course-rose-dot: #db2777; --course-rose-bg: #fce7f3; --course-rose-border: #f9a8d4; --course-rose-ink: #9d174d;
+  --course-indigo-dot: #4f46e5; --course-indigo-bg: #eef2ff; --course-indigo-border: #a5b4fc; --course-indigo-ink: #3730a3;
+  --course-cocoa-dot: #9a5b25; --course-cocoa-bg: #fdf3eb; --course-cocoa-border: #e6c2a3; --course-cocoa-ink: #6e3f17;
+  --course-slate-dot: #475569; --course-slate-bg: #e3e9ee; --course-slate-border: #c9d4dd; --course-slate-ink: #1e293b;
+
   /* Lapang Decisive Motion Curves */
   --ease-enter: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-move: cubic-bezier(0.25, 1, 0.5, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+/* Dark mode — mirrors the Figma "Lapang Tokens" Dark mode. Flat: no shadows, borders separate surfaces. */
+html[data-theme="dark"] {
+  color-scheme: dark;
+
+  --bg-canvas: #0b1417;
+  --bg-surface: #121e22;
+  --bg-muted: #1a2a2f;
+
+  --ink-primary: #e6eef0;
+  --ink-secondary: #a9bbc1;
+  --ink-subtle: #8499a0;
+  --ink-on-brand: #04262b;
+
+  --brand-teal: #2bb3c0;
+  --brand-teal-hover: #4cc4cf;
+  --brand-teal-dark: #7fd6de;
+  --brand-teal-soft: #0f3238;
+  --brand-teal-tint: #1f5a63;
+
+  --border-line: #24353b;
+  --border-strong: #345057;
+
+  --class-bg: #1c262e;
+  --class-border: #2c3a45;
+  --class-ink: #c3ceda;
+
+  --urgent: #f2a54a;
+  --urgent-bg: #2e1f0c;
+  --urgent-border: #5c3b12;
+  --urgent-ink: #f8c98a;
+
+  --danger: #f87171;
+  --danger-bg: #2c1515;
+  --danger-border: #5a2626;
+  --danger-ink: #fca5a5;
+
+  --scrim: rgb(0 0 0 / 0.6);
+  --info-bg: #0c2a3d;
+  --info-ink: #7dd3fc;
+
+  --course-teal-dot: #2bb3c0; --course-teal-bg: #0f3238; --course-teal-border: #1f5a63; --course-teal-ink: #7fd6de;
+  --course-ocean-dot: #38bdf8; --course-ocean-bg: #0c2a3d; --course-ocean-border: #0e4a6b; --course-ocean-ink: #7dd3fc;
+  --course-plum-dot: #a78bfa; --course-plum-bg: #24193d; --course-plum-border: #4c2f80; --course-plum-ink: #c4b5fd;
+  --course-emerald-dot: #34d399; --course-emerald-bg: #0b2e24; --course-emerald-border: #145c45; --course-emerald-ink: #6ee7b7;
+  --course-rose-dot: #f472b6; --course-rose-bg: #3a1628; --course-rose-border: #6e2449; --course-rose-ink: #f9a8d4;
+  --course-indigo-dot: #818cf8; --course-indigo-bg: #1c1f45; --course-indigo-border: #363c85; --course-indigo-ink: #a5b4fc;
+  --course-cocoa-dot: #d29a62; --course-cocoa-bg: #33230f; --course-cocoa-border: #5e4123; --course-cocoa-ink: #e6c2a3;
+  --course-slate-dot: #94a3b8; --course-slate-bg: #1c262e; --course-slate-border: #2c3a45; --course-slate-ink: #cbd5e1;
 }
 
 @theme inline {
@@ -52,6 +118,11 @@
   --color-teal-hover: var(--brand-teal-hover);
   --color-teal-dark: var(--brand-teal-dark);
   --color-teal-soft: var(--brand-teal-soft);
+  --color-teal-tint: var(--brand-teal-tint);
+  --color-on-brand: var(--ink-on-brand);
+  --color-scrim: var(--scrim);
+  --color-info-bg: var(--info-bg);
+  --color-info-ink: var(--info-ink);
 
   --color-line: var(--border-line);
   --color-line-strong: var(--border-strong);
@@ -144,4 +215,22 @@ html[data-animations="off"] *::before,
 html[data-animations="off"] *::after {
   animation-duration: 0.01ms !important;
   transition-duration: 0.01ms !important;
+}
+
+/* Skeleton shimmer for AI reading progress (static under reduced motion) */
+.skeleton {
+  background-color: var(--bg-muted);
+  background-image: linear-gradient(90deg, transparent 0%, var(--bg-surface) 50%, transparent 100%);
+  background-size: 200% 100%;
+  background-repeat: no-repeat;
+  animation: lapang-shimmer 1.4s linear infinite;
+}
+
+@keyframes lapang-shimmer {
+  from { background-position: 150% 0; }
+  to { background-position: -50% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton { animation: none; background-image: none; }
 }

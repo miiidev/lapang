@@ -111,3 +111,10 @@ export function formatDisplayTime(timeStr: string): string {
   const h12 = h % 12 === 0 ? 12 : h % 12;
   return `${h12}:${String(m).padStart(2, "0")} ${period}`;
 }
+
+/** Converts a Malaysian wall-clock "YYYY-MM-DD" + "HH:MM" into UTC epoch ms (Asia/Kuala_Lumpur is fixed UTC+8, no DST) */
+export function toEpochMY(dateStr: string, timeStr: string): number {
+  const [y, m, d] = dateStr.split("-").map(Number);
+  const [hh, mm] = timeStr.split(":").map(Number);
+  return Date.UTC(y, m - 1, d, hh - 8, mm);
+}

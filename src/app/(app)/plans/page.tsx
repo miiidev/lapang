@@ -117,7 +117,7 @@ export default function PlansPage() {
           )}
           <Link
             href="/start"
-            className="pressable inline-flex min-h-[40px] items-center gap-1.5 rounded-[10px] bg-teal px-3.5 py-2 text-xs font-bold text-white hover:bg-teal-hover"
+            className="pressable inline-flex min-h-[40px] items-center gap-1.5 rounded-[10px] bg-teal px-3.5 py-2 text-xs font-bold text-on-brand hover:bg-teal-hover"
           >
             <Plus className="h-3.5 w-3.5" />
             New brief
@@ -455,7 +455,7 @@ export default function PlansPage() {
                             <button
                               type="button"
                               onClick={() => handleConfirmDelete(plan)}
-                              className="pressable inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-danger px-3 py-1.5 text-xs font-bold text-white"
+                              className="pressable inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-danger px-3 py-1.5 text-xs font-bold text-on-brand"
                             >
                               Confirm delete plan
                             </button>

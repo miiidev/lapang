@@ -577,7 +577,7 @@ export default function ReviewBriefPage() {
                 type="button"
                 disabled={isMerging}
                 onClick={handleMergeSecondBrief}
-                className="min-h-[34px] cursor-pointer rounded-lg bg-teal px-3.5 text-xs font-bold text-white disabled:opacity-50"
+                className="min-h-[34px] cursor-pointer rounded-lg bg-teal px-3.5 text-xs font-bold text-on-brand disabled:opacity-50"
               >
                 {isMerging ? "Merging..." : "Extract & merge"}
               </button>
@@ -714,7 +714,7 @@ export default function ReviewBriefPage() {
             type="button"
             disabled={isSaving}
             onClick={handleSlotIntoSchedule}
-            className="inline-flex min-h-[48px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-teal px-5 py-3.5 text-sm font-bold text-white transition-colors hover:bg-teal-hover disabled:opacity-50"
+            className="inline-flex min-h-[48px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-teal px-5 py-3.5 text-sm font-bold text-on-brand transition-colors hover:bg-teal-hover disabled:opacity-50"
           >
             <Check className="h-4 w-4 stroke-[2.5]" />
             {isSaving ? "Slotting..." : "Slot into my schedule"}

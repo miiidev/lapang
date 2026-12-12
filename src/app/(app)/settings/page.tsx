@@ -14,6 +14,11 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { useLapang } from "@/components/providers/lapang-provider";
+import {
+  AppearanceSection,
+  FocusSection,
+  RemindersSection,
+} from "@/components/settings/prefs-sections";
 import { getTodayMY } from "@/lib/dates";
 import {
   exportBackup,
@@ -215,7 +220,7 @@ export default function SettingsPage() {
               type="button"
               disabled={isSyncingAuth || !session.cloudSyncConfigured}
               onClick={handleGoogleSignIn}
-              className="inline-flex min-h-[44px] w-full cursor-pointer items-center justify-center gap-2 rounded-[10px] bg-teal px-4 py-2.5 text-xs font-bold text-white transition-colors hover:bg-teal-hover disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex min-h-[44px] w-full cursor-pointer items-center justify-center gap-2 rounded-[10px] bg-teal px-4 py-2.5 text-xs font-bold text-on-brand transition-colors hover:bg-teal-hover disabled:cursor-not-allowed disabled:opacity-50"
             >
               <LogIn className="h-4 w-4" />
               {isSyncingAuth
@@ -268,13 +273,17 @@ export default function SettingsPage() {
             }`}
           >
             <span
-              className={`block h-4.5 w-4.5 rounded-full bg-white transition-transform ${
+              className={`block h-4.5 w-4.5 rounded-full bg-surface transition-transform ${
                 animationsOn ? "translate-x-5.5" : "translate-x-1"
               }`}
             />
           </button>
         </div>
       </section>
+
+      <AppearanceSection />
+      <RemindersSection />
+      <FocusSection />
 
       {/* Backup & Demo Actions */}
       <section className="rounded-2xl border border-line bg-surface p-4 space-y-2.5">
@@ -337,7 +346,7 @@ export default function SettingsPage() {
           <button
             type="button"
             onClick={() => setConfirmClear(true)}
-            className="inline-flex min-h-[42px] cursor-pointer items-center justify-center gap-2 rounded-[10px] bg-danger px-4 py-2 text-xs font-bold text-white"
+            className="inline-flex min-h-[42px] cursor-pointer items-center justify-center gap-2 rounded-[10px] bg-danger px-4 py-2 text-xs font-bold text-on-brand"
           >
             <Trash2 className="h-4 w-4" />
             Clear all data
@@ -351,7 +360,7 @@ export default function SettingsPage() {
                 setConfirmClear(false);
                 toast.success("Cleared all data");
               }}
-              className="inline-flex min-h-[40px] cursor-pointer items-center justify-center rounded-[10px] bg-danger px-4 py-2 text-xs font-bold text-white"
+              className="inline-flex min-h-[40px] cursor-pointer items-center justify-center rounded-[10px] bg-danger px-4 py-2 text-xs font-bold text-on-brand"
             >
               Confirm erase everything
             </button>

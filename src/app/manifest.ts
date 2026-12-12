@@ -6,6 +6,7 @@ export default function manifest(): MetadataRoute.Manifest {
     short_name: "Lapang",
     description:
       "Turn the open gaps between university classes into calm, realistic assignment progress.",
+    id: "/",
     start_url: "/",
     display: "standalone",
     orientation: "portrait",
@@ -25,5 +26,28 @@ export default function manifest(): MetadataRoute.Manifest {
         purpose: "maskable",
       },
     ],
+    share_target: {
+      action: "/share-target",
+      method: "POST",
+      enctype: "multipart/form-data",
+      params: {
+        title: "title",
+        text: "text",
+        url: "url",
+        files: [
+          {
+            name: "brief",
+            accept: [
+              "application/pdf",
+              ".pdf",
+              "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+              ".docx",
+              "text/plain",
+              ".txt",
+            ],
+          },
+        ],
+      },
+    },
   };
 }

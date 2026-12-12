@@ -3,9 +3,14 @@
 import React, { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Check, Pause, Play, Volume2, VolumeX } from "lucide-react";
+import { Check, Pause, Play } from "lucide-react";
 import { toast } from "sonner";
 import { useLapang } from "@/components/providers/lapang-provider";
+import { FocusFinishPanel } from "@/components/ux/focus-finish-panel";
+import { FocusToggles } from "@/components/ux/focus-toggles";
+import { useDocumentTitle } from "@/lib/hooks/use-document-title";
+import { usePrefs } from "@/lib/hooks/use-prefs";
+import { useWakeLock } from "@/lib/hooks/use-wake-lock";
 import { COURSE_COLORS } from "@/lib/courseColors";
 import { formatDisplayTime, getNowTimeMY, getTodayMY } from "@/lib/dates";
 import { computeDayFreeBlocks } from "@/lib/schedule/freeTime";
@@ -14,6 +19,13 @@ import { durationMinutes } from "@/lib/schedule/time";
 import { DEFAULT_TIMETABLE_DATA, PlanRecord } from "@/lib/schedule/types";
 
 const TIMER_STORAGE_KEY = "lapang:v1:focus_timer";
+const FINISH_VIBRATION_MS = [220, 120, 220, 120, 420];
+
+function formatClock(totalSeconds: number): string {
+  const m = Math.floor(totalSeconds / 60);
+  const s = totalSeconds % 60;
+  return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+}
 
 interface PersistedTimerState {
   sessionId: string;
@@ -76,7 +88,7 @@ function resolveFocusTarget(
   plans: PlanRecord[],
   planId: string | null,
   stepId: string | null,
-  sessionId: string | null
+  sessionId: string | null,
 ) {
   for (const plan of plans) {
     if (planId && plan.id !== planId) continue;
@@ -89,7 +101,7 @@ function resolveFocusTarget(
         const rubric = plan.data.rubric.find(
           (r) =>
             step.linked_criterion &&
-            r.criterion.toLowerCase() === step.linked_criterion.toLowerCase()
+            r.criterion.toLowerCase() === step.linked_criterion.toLowerCase(),
         );
         return { plan, step, session, rubric: rubric ?? plan.data.rubric[0] };
       }
@@ -101,7 +113,12 @@ function resolveFocusTarget(
 function FocusSessionContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { plans, timetableEnv, toggleSessionDone, isReady } = useLapang();
+  const { plans, timetableEnv, toggleSessionDone, reshufflePlans, isReady } =
+    useLapang();
+  const { focus: focusPrefs } = usePrefs();
+  const chimeEnabled = focusPrefs.chime;
+  const vibrateEnabled = focusPrefs.vibrate;
+  const [isFinishing, setIsFinishing] = useState<boolean>(false);
 
   const planId = searchParams.get("planId");
   const stepId = searchParams.get("stepId");
@@ -109,22 +126,35 @@ function FocusSessionContent() {
 
   const resolved = useMemo(
     () => resolveFocusTarget(plans, planId, stepId, sessionId),
-    [plans, planId, stepId, sessionId]
+    [plans, planId, stepId, sessionId],
   );
 
-  const activeSessionId = resolved?.session.id ?? "default";
-  const initialMinutes = resolved
-    ? Math.max(15, durationMinutes(resolved.session.start, resolved.session.end))
-    : 45;
+  // ?minutes= comes from the "I have time" head start (a shorter block than planned)
+  const minutesParam = Number(searchParams.get("minutes"));
+  const headStartMinutes =
+    Number.isInteger(minutesParam) && minutesParam >= 5 && minutesParam <= 240
+      ? minutesParam
+      : null;
+  // A head start keeps its own timer so the planned session's timer stays untouched
+  const activeSessionId = `${resolved?.session.id ?? "default"}${
+    headStartMinutes ? `:headstart:${headStartMinutes}` : ""
+  }`;
+  const initialMinutes =
+    headStartMinutes ??
+    (resolved
+      ? Math.max(
+          15,
+          durationMinutes(resolved.session.start, resolved.session.end),
+        )
+      : 45);
 
   const [targetSeconds, setTargetSeconds] = useState<number>(
-    initialMinutes * 60
+    initialMinutes * 60,
   );
   const [remainingSeconds, setRemainingSeconds] = useState<number>(
-    initialMinutes * 60
+    initialMinutes * 60,
   );
   const [isRunning, setIsRunning] = useState<boolean>(true);
-  const [chimeEnabled, setChimeEnabled] = useState<boolean>(true);
   const [justExtended, setJustExtended] = useState<boolean>(false);
   const endAtMsRef = useRef<number | null>(null);
   const chimedRef = useRef<boolean>(false);
@@ -140,7 +170,7 @@ function FocusSessionContent() {
         if (saved.endAtMs !== null) {
           const left = Math.max(
             0,
-            Math.ceil((saved.endAtMs - Date.now()) / 1000)
+            Math.ceil((saved.endAtMs - Date.now()) / 1000),
           );
           endAtMsRef.current = left > 0 ? saved.endAtMs : null;
           setRemainingSeconds(left);
@@ -180,7 +210,7 @@ function FocusSessionContent() {
       if (!endAtMsRef.current) return;
       const left = Math.max(
         0,
-        Math.ceil((endAtMsRef.current - Date.now()) / 1000)
+        Math.ceil((endAtMsRef.current - Date.now()) / 1000),
       );
       setRemainingSeconds(left);
       if (left <= 0) {
@@ -195,11 +225,28 @@ function FocusSessionContent() {
         if (!chimedRef.current) {
           chimedRef.current = true;
           if (chimeEnabled) playGentleChime();
+          if (vibrateEnabled && "vibrate" in navigator) {
+            navigator.vibrate(FINISH_VIBRATION_MS);
+          }
         }
       }
     }, 500);
     return () => window.clearInterval(timer);
-  }, [isRunning, activeSessionId, targetSeconds, remainingSeconds, chimeEnabled]);
+  }, [
+    isRunning,
+    activeSessionId,
+    targetSeconds,
+    remainingSeconds,
+    chimeEnabled,
+    vibrateEnabled,
+  ]);
+
+  useWakeLock(focusPrefs.wakeLock && isRunning);
+  useDocumentTitle(
+    resolved
+      ? `${remainingSeconds === 0 ? "✓" : isRunning ? "▶" : "❚❚"} ${formatClock(remainingSeconds)} · ${resolved.step.title}`
+      : null,
+  );
 
   const nextGapLabel = useMemo(() => {
     const today = getTodayMY();
@@ -218,7 +265,11 @@ function FocusSessionContent() {
     const hrs = Math.floor(g.durationMin / 60);
     const mins = g.durationMin % 60;
     const durStr =
-      hrs > 0 && mins > 0 ? `${hrs}h ${mins}m` : hrs > 0 ? `${hrs}h` : `${mins}m`;
+      hrs > 0 && mins > 0
+        ? `${hrs}h ${mins}m`
+        : hrs > 0
+          ? `${hrs}h`
+          : `${mins}m`;
     return `Next free: ${formatDisplayTime(g.start)} · ${durStr} lapang gap`;
   }, [plans, timetableEnv]);
 
@@ -236,7 +287,7 @@ function FocusSessionContent() {
         </p>
         <Link
           href="/"
-          className="pressable inline-flex min-h-[42px] items-center justify-center rounded-[10px] bg-teal px-4 py-2 text-xs font-bold text-white"
+          className="pressable inline-flex min-h-[42px] items-center justify-center rounded-[10px] bg-teal px-4 py-2 text-xs font-bold text-on-brand"
         >
           Back to Now
         </Link>
@@ -249,9 +300,7 @@ function FocusSessionContent() {
   const label = plan.data.shortLabel ?? plan.title;
 
   const isBlockFinished = remainingSeconds === 0;
-  const minsLeft = Math.floor(remainingSeconds / 60);
-  const secsLeft = remainingSeconds % 60;
-  const clockStr = `${String(minsLeft).padStart(2, "0")}:${String(secsLeft).padStart(2, "0")}`;
+  const clockStr = formatClock(remainingSeconds);
   const totalTargetMins = Math.round(targetSeconds / 60);
 
   const radius = 86;
@@ -320,6 +369,31 @@ function FocusSessionContent() {
     router.push("/");
   }
 
+  function handleDoneForNow() {
+    writePersistedTimer(null);
+    toast.success(
+      `Nice head start on "${step.title}" — its planned session is still on`,
+    );
+    router.push("/");
+  }
+
+  async function handleReschedule() {
+    setIsFinishing(true);
+    try {
+      writePersistedTimer(null);
+      const res = await reshufflePlans();
+      toast.success(
+        `"${step.title}" moved to a fresh gap · ${res.totalScheduledHours}h planned`,
+      );
+      router.push("/");
+    } catch (error) {
+      console.error("Reschedule after focus failed:", error);
+      toast.error("Could not reschedule. Try Reshuffle on the Now screen.");
+    } finally {
+      setIsFinishing(false);
+    }
+  }
+
   return (
     <div className="mx-auto max-w-md space-y-5">
       {/* Top Bar */}
@@ -332,19 +406,6 @@ function FocusSessionContent() {
         </Link>
 
         <div className="flex items-center gap-2">
-          <button
-            type="button"
-            aria-label={chimeEnabled ? "Mute completion chime" : "Enable completion chime"}
-            onClick={() => setChimeEnabled((c) => !c)}
-            className="pressable inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border border-line bg-surface text-ink-secondary hover:text-ink"
-          >
-            {chimeEnabled ? (
-              <Volume2 className="h-3.5 w-3.5 text-teal" />
-            ) : (
-              <VolumeX className="h-3.5 w-3.5 text-ink-subtle" />
-            )}
-          </button>
-
           <span
             className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold"
             style={{ backgroundColor: color.bg, color: color.ink }}
@@ -372,7 +433,7 @@ function FocusSessionContent() {
           <span
             className={`rounded-md px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase transition-colors duration-200 ${
               isBlockFinished
-                ? "bg-teal text-white"
+                ? "bg-teal text-on-brand"
                 : isRunning
                   ? "bg-teal-soft text-teal-dark"
                   : "bg-muted text-ink-secondary"
@@ -404,7 +465,7 @@ function FocusSessionContent() {
               cy="98"
               r={radius}
               fill="none"
-              stroke="#E8EFF1"
+              stroke="var(--bg-muted)"
               strokeWidth="10"
             />
             <circle
@@ -412,7 +473,11 @@ function FocusSessionContent() {
               cy="98"
               r={radius}
               fill="none"
-              stroke={isRunning || isBlockFinished ? "#0D7482" : "#BFCFD5"}
+              stroke={
+                isRunning || isBlockFinished
+                  ? "var(--brand-teal)"
+                  : "var(--border-strong)"
+              }
               strokeWidth="10"
               strokeLinecap="round"
               strokeDasharray={circumference}
@@ -451,6 +516,8 @@ function FocusSessionContent() {
         </p>
       </section>
 
+      {!isBlockFinished && <FocusToggles />}
+
       {/* Rubric Target Anchor Card */}
       {rubric && (
         <section className="rounded-[14px] border border-line-strong bg-teal-soft p-4 space-y-1.5">
@@ -469,55 +536,55 @@ function FocusSessionContent() {
         </section>
       )}
 
-      {/* Controls */}
-      <div className="flex items-center gap-2.5">
-        {isBlockFinished ? (
+      {isBlockFinished ? (
+        <FocusFinishPanel
+          busy={isFinishing}
+          headStart={headStartMinutes !== null}
+          onDoneForNow={handleDoneForNow}
+          onComplete={() => void handleComplete()}
+          onExtend={handleExtend15m}
+          onReschedule={() => void handleReschedule()}
+        />
+      ) : (
+        <>
+          {/* Controls */}
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={handleTogglePause}
+              className="pressable inline-flex min-h-[48px] flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl bg-teal px-5 py-3 text-sm font-bold text-on-brand hover:bg-teal-hover"
+            >
+              {isRunning ? (
+                <>
+                  <Pause className="h-4 w-4" />
+                  Pause session
+                </>
+              ) : (
+                <>
+                  <Play className="h-4 w-4 fill-current" />
+                  Resume session
+                </>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={handleExtend15m}
+              className="pressable inline-flex min-h-[48px] cursor-pointer items-center justify-center rounded-xl border border-line-strong bg-surface px-4 py-3 font-mono text-sm font-bold text-ink hover:bg-muted"
+            >
+              +15m
+            </button>
+          </div>
+
           <button
             type="button"
             onClick={handleComplete}
-            className="pressable inline-flex min-h-[48px] flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl bg-teal px-5 py-3 text-sm font-bold text-white hover:bg-teal-hover"
+            className="pressable inline-flex min-h-[46px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-line bg-surface px-5 py-3 text-sm font-semibold text-teal hover:bg-teal-soft"
           >
-            <Check className="h-4 w-4 stroke-[2.5]" />
+            <Check className="h-4 w-4" />
             Mark step complete
           </button>
-        ) : (
-          <button
-            type="button"
-            onClick={handleTogglePause}
-            className="pressable inline-flex min-h-[48px] flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl bg-teal px-5 py-3 text-sm font-bold text-white hover:bg-teal-hover"
-          >
-            {isRunning ? (
-              <>
-                <Pause className="h-4 w-4" />
-                Pause session
-              </>
-            ) : (
-              <>
-                <Play className="h-4 w-4 fill-current" />
-                Resume session
-              </>
-            )}
-          </button>
-        )}
-
-        <button
-          type="button"
-          onClick={handleExtend15m}
-          className="pressable inline-flex min-h-[48px] cursor-pointer items-center justify-center rounded-xl border border-line-strong bg-surface px-4 py-3 font-mono text-sm font-bold text-ink hover:bg-muted"
-        >
-          +15m
-        </button>
-      </div>
-
-      {!isBlockFinished && (
-        <button
-          type="button"
-          onClick={handleComplete}
-          className="pressable inline-flex min-h-[46px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-line bg-surface px-5 py-3 text-sm font-semibold text-teal hover:bg-teal-soft"
-        >
-          <Check className="h-4 w-4" />
-          Mark step complete
-        </button>
+        </>
       )}
 
       {nextGapLabel && (

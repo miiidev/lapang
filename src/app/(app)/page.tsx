@@ -10,6 +10,7 @@ import {
   Plus,
   RefreshCw,
   Sparkles,
+  Zap,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useLapang } from "@/components/providers/lapang-provider";
@@ -18,6 +19,9 @@ import {
   ScheduleSheetItem,
 } from "@/components/schedule-sheet";
 import { SlidingSegmented } from "@/components/sliding-segmented";
+import { CheckinSheet } from "@/components/ux/checkin-sheet";
+import { FirstRunTour } from "@/components/ux/first-run-tour";
+import { QuickPickSheet } from "@/components/ux/quick-pick-sheet";
 import {
   COURSE_COLORS,
   CourseColorKey,
@@ -72,6 +76,8 @@ export default function NowPage() {
     "timeline"
   );
   const [sheetItem, setSheetItem] = useState<ScheduleSheetItem | null>(null);
+  const [quickPickOpen, setQuickPickOpen] = useState(false);
+  const [checkinOpen, setCheckinOpen] = useState(false);
   const [dragState, setDragState] = useState<{
     kind: "class" | "session";
     id: string;
@@ -93,6 +99,15 @@ export default function NowPage() {
       setNow(getNowTimeMY());
     }, 30_000);
     return () => window.clearInterval(id);
+  }, []);
+
+  // Deep link from gap-alert notifications: /?quickPick=1
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("quickPick") !== "1") return;
+    window.history.replaceState(null, "", "/");
+    const id = window.setTimeout(() => setQuickPickOpen(true), 300);
+    return () => window.clearTimeout(id);
   }, []);
 
   const tt = timetableEnv?.data ?? DEFAULT_TIMETABLE_DATA;
@@ -227,7 +242,7 @@ export default function NowPage() {
           <div className="mt-5 flex flex-col gap-2.5 sm:flex-row">
             <Link
               href="/timetable"
-              className="pressable inline-flex min-h-[44px] flex-1 items-center justify-center rounded-[10px] bg-teal px-4 py-2.5 text-sm font-bold text-white hover:bg-teal-hover"
+              className="pressable inline-flex min-h-[44px] flex-1 items-center justify-center rounded-[10px] bg-teal px-4 py-2.5 text-sm font-bold text-on-brand hover:bg-teal-hover"
             >
               Set up timetable
             </Link>
@@ -543,19 +558,31 @@ export default function NowPage() {
           <p className="font-mono text-[11px] font-semibold tracking-widest text-teal uppercase">
             {formatDisplayDate(today)}
           </p>
-          <h1 className="mt-0.5 text-2xl font-extrabold tracking-[-0.02em] text-ink">
+          <h1 className="mt-0.5 text-2xl font-extrabold tracking-[-0.02em] whitespace-nowrap text-ink">
             Today&apos;s Lapang
           </h1>
         </div>
 
-        <button
-          type="button"
-          onClick={handleReshuffle}
-          className="pressable inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-full border border-line bg-surface px-3.5 py-1.5 text-xs font-semibold text-ink hover:bg-muted"
-        >
-          <RefreshCw className="h-3.5 w-3.5 text-teal" />
-          Reshuffle
-        </button>
+        <div className="flex shrink-0 items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setQuickPickOpen(true)}
+            className="pressable inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-full border border-teal-tint bg-teal-soft px-3.5 py-1.5 text-xs font-bold text-teal-dark"
+          >
+            <Zap className="h-3.5 w-3.5" />
+            I have time
+          </button>
+          <button
+            type="button"
+            data-tour="reshuffle"
+            onClick={handleReshuffle}
+            aria-label="Reshuffle"
+            className="pressable inline-flex min-h-[38px] min-w-[38px] cursor-pointer items-center justify-center gap-1.5 rounded-full border border-line bg-surface px-2.5 py-1.5 text-xs font-semibold text-ink hover:bg-muted sm:px-3.5"
+          >
+            <RefreshCw className="h-3.5 w-3.5 text-teal" />
+            <span className="sr-only sm:not-sr-only">Reshuffle</span>
+          </button>
+        </div>
       </div>
 
       {/* Zero-Guilt Behind / Overload Strip */}
@@ -591,7 +618,7 @@ export default function NowPage() {
       {/* Calm Day-Complete Celebration Banner (UX Feedback #5) */}
       {allTodayDone && (
         <section className="flex items-center gap-3.5 rounded-[14px] border-[1.5px] border-teal bg-teal-soft px-4 py-3.5">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-teal text-white">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-teal text-on-brand">
             <Check className="h-5 w-5 stroke-[2.5]" />
           </div>
           <div className="min-w-0">
@@ -610,7 +637,10 @@ export default function NowPage() {
 
       {/* Compact Up Next Hero Card */}
       {upNext ? (
-        <section className="rounded-[14px] border-[1.5px] border-teal bg-surface p-3.5 sm:p-4">
+        <section
+          data-tour="up-next"
+          className="rounded-[14px] border-[1.5px] border-teal bg-surface p-3.5 sm:p-4"
+        >
           <div className="flex items-center justify-between gap-2">
             <span
               className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold"
@@ -653,7 +683,7 @@ export default function NowPage() {
           <div className="mt-3 flex items-center gap-2">
             <Link
               href={`/focus?planId=${encodeURIComponent(upNext.planId)}&stepId=${encodeURIComponent(upNext.stepId)}&sessionId=${encodeURIComponent(upNext.session.id)}`}
-              className="pressable inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-[10px] bg-teal px-3.5 py-2 text-[13px] font-bold text-white hover:bg-teal-hover"
+              className="pressable inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-[10px] bg-teal px-3.5 py-2 text-[13px] font-bold text-on-brand hover:bg-teal-hover"
             >
               <Play className="h-3.5 w-3.5 fill-current" />
               Start focus
@@ -800,7 +830,7 @@ export default function NowPage() {
                         top: `${top}px`,
                         height: `${height}px`,
                         backgroundColor: col.bg,
-                        borderColor: isDragging ? "#0D7482" : col.border,
+                        borderColor: isDragging ? "var(--brand-teal)" : col.border,
                         transform: isDragging
                           ? `translateY(${dragDyPx}px) scale(1.015)`
                           : undefined,
@@ -832,7 +862,7 @@ export default function NowPage() {
                         )}
                       </div>
                       <span
-                        style={{ color: isDragging ? "#FFFFFF" : col.ink }}
+                        style={{ color: isDragging ? "var(--ink-on-brand)" : col.ink }}
                         className={`shrink-0 rounded-md px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase ${
                           isDragging ? "bg-teal" : "bg-surface/80"
                         }`}
@@ -854,6 +884,7 @@ export default function NowPage() {
                     <button
                       key={`gap_${idx}_${g.start}`}
                       type="button"
+                      data-tour={idx === 0 ? "gap" : undefined}
                       onClick={() =>
                         setSheetItem({
                           kind: "gap",
@@ -933,16 +964,16 @@ export default function NowPage() {
                         top: `${top}px`,
                         height: `${height}px`,
                         backgroundColor: isDone
-                          ? "#E8EFF1"
+                          ? "var(--bg-muted)"
                           : isActiveUpNext
-                            ? "#E4F4F6"
+                            ? "var(--brand-teal-soft)"
                             : item.color.bg,
                         borderColor: isDragging
-                          ? "#0D7482"
+                          ? "var(--brand-teal)"
                           : isDone
-                            ? "#D6E0E4"
+                            ? "var(--border-line)"
                             : isActiveUpNext
-                              ? "#0D7482"
+                              ? "var(--brand-teal)"
                               : item.color.dot,
                         borderWidth: isActiveUpNext || isDragging ? "1.5px" : "1px",
                         transform: isDragging
@@ -984,11 +1015,11 @@ export default function NowPage() {
                       <span
                         className={`shrink-0 rounded-md px-2 py-0.5 font-mono text-[10px] font-bold uppercase ${
                           isDragging
-                            ? "bg-teal text-white"
+                            ? "bg-teal text-on-brand"
                             : isDone
                               ? "bg-teal-soft text-teal-dark"
                               : isActiveUpNext
-                                ? "bg-teal text-white"
+                                ? "bg-teal text-on-brand"
                                 : "border border-line bg-surface/90 text-ink-secondary"
                         }`}
                       >
@@ -1011,7 +1042,7 @@ export default function NowPage() {
                   style={{ top: `${nowY}px` }}
                   className="pointer-events-none absolute inset-x-0 z-10 flex items-center"
                 >
-                  <span className="ml-1.5 rounded bg-teal px-1.5 py-0.5 font-mono text-[9px] leading-none font-bold text-white">
+                  <span className="ml-1.5 rounded bg-teal px-1.5 py-0.5 font-mono text-[9px] leading-none font-bold text-on-brand">
                     {now}
                   </span>
                   <span className="ml-1.5 h-2 w-2 shrink-0 rounded-full bg-teal" />
@@ -1189,6 +1220,9 @@ export default function NowPage() {
 
       {/* Unified Smooth Vaul Bottom Sheet */}
       <ScheduleBottomSheet item={sheetItem} onClose={() => setSheetItem(null)} />
+      <QuickPickSheet open={quickPickOpen} onOpenChange={setQuickPickOpen} />
+      <CheckinSheet onOpenChange={setCheckinOpen} />
+      <FirstRunTour enabled={!sheetItem && !quickPickOpen && !checkinOpen} />
     </div>
   );
 }

@@ -378,7 +378,7 @@ export default function TimetablePage() {
             type="button"
             disabled={isParsing}
             onClick={() => runPortalOrAiParse(pasteInput)}
-            className="inline-flex min-h-[42px] cursor-pointer items-center justify-center rounded-[10px] bg-teal px-4 py-2 text-xs font-bold text-white transition-colors hover:bg-teal-hover disabled:opacity-50"
+            className="inline-flex min-h-[42px] cursor-pointer items-center justify-center rounded-[10px] bg-teal px-4 py-2 text-xs font-bold text-on-brand transition-colors hover:bg-teal-hover disabled:opacity-50"
           >
             {isParsing ? "Extracting..." : "Extract classes"}
           </button>
@@ -489,7 +489,7 @@ export default function TimetablePage() {
               <button
                 type="button"
                 onClick={() => confirmPreviewClasses("replace")}
-                className="inline-flex min-h-[40px] flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-[10px] bg-teal px-3.5 py-2 text-xs font-bold text-white"
+                className="inline-flex min-h-[40px] flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-[10px] bg-teal px-3.5 py-2 text-xs font-bold text-on-brand"
               >
                 <Check className="h-3.5 w-3.5" />
                 Replace timetable ({preview.classes.length})
@@ -604,7 +604,7 @@ export default function TimetablePage() {
               </button>
               <button
                 type="submit"
-                className="min-h-[38px] cursor-pointer rounded-lg bg-teal px-4 text-xs font-bold text-white"
+                className="min-h-[38px] cursor-pointer rounded-lg bg-teal px-4 text-xs font-bold text-on-brand"
               >
                 Save class
               </button>
@@ -942,7 +942,7 @@ export default function TimetablePage() {
             }`}
           >
             <span
-              className={`block h-4.5 w-4.5 rounded-full bg-white transition-transform ${
+              className={`block h-4.5 w-4.5 rounded-full bg-surface transition-transform ${
                 tt.skipMalaysianHolidays ? "translate-x-5.5" : "translate-x-1"
               }`}
             />

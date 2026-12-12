@@ -351,7 +351,7 @@ export default function WeekPage() {
               onClick={() => setAnchorDate(d)}
               className={`pressable flex cursor-pointer flex-col items-center rounded-[10px] border py-1.5 ${
                 isSelected
-                  ? "border-teal bg-teal text-white"
+                  ? "border-teal bg-teal text-on-brand"
                   : isToday
                     ? "border-teal bg-teal-soft text-teal-dark"
                     : "border-line bg-surface text-ink"
@@ -359,7 +359,7 @@ export default function WeekPage() {
             >
               <span
                 className={`font-mono text-[10px] font-semibold ${
-                  isSelected ? "text-[#9CD3DC]" : "text-ink-subtle"
+                  isSelected ? "text-teal-tint" : "text-ink-subtle"
                 }`}
               >
                 {SHORT_WD[idx]}
@@ -369,7 +369,7 @@ export default function WeekPage() {
                 className={`mt-0.5 h-1 w-1 rounded-full ${
                   hasDue
                     ? isSelected
-                      ? "bg-white"
+                      ? "bg-surface"
                       : "bg-urgent"
                     : "bg-transparent"
                 }`}
@@ -553,7 +553,7 @@ export default function WeekPage() {
                         top: `${top}px`,
                         height: `${height}px`,
                         backgroundColor: col.bg,
-                        borderColor: isDragging ? "#0D7482" : col.border,
+                        borderColor: isDragging ? "var(--brand-teal)" : col.border,
                         transform: isDragging
                           ? `translate(${dxPx}px, ${dyPx}px) scale(1.03)`
                           : undefined,
@@ -697,11 +697,11 @@ export default function WeekPage() {
                       style={{
                         top: `${top}px`,
                         height: `${height}px`,
-                        backgroundColor: sess.done ? "#E8EFF1" : sess.color.bg,
+                        backgroundColor: sess.done ? "var(--bg-muted)" : sess.color.bg,
                         borderColor: isDragging
-                          ? "#0D7482"
+                          ? "var(--brand-teal)"
                           : sess.done
-                            ? "#D6E0E4"
+                            ? "var(--border-line)"
                             : sess.color.dot,
                         transform: isDragging
                           ? `translate(${dxPx}px, ${dyPx}px) scale(1.03)`

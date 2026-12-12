@@ -42,7 +42,7 @@ export function ColorSwatchPicker({
               aria-pressed={selected}
               onClick={() => onChange(key)}
               style={{ backgroundColor: token.dot }}
-              className={`pressable inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-white ${
+              className={`pressable inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-on-brand ${
                 selected ? "ring-2 ring-ink ring-offset-2" : "opacity-85 hover:opacity-100"
               }`}
             >

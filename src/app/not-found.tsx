@@ -14,7 +14,7 @@ export default function NotFound() {
       </p>
       <Link
         href="/"
-        className="mt-5 inline-flex min-h-[44px] items-center justify-center rounded-[10px] bg-teal px-5 py-2.5 text-sm font-bold text-white hover:bg-teal-hover"
+        className="mt-5 inline-flex min-h-[44px] items-center justify-center rounded-[10px] bg-teal px-5 py-2.5 text-sm font-bold text-on-brand hover:bg-teal-hover"
       >
         Back to Today&apos;s Lapang
       </Link>

@@ -328,7 +328,7 @@ export function ScheduleBottomSheet({
       }}
     >
       <Drawer.Portal>
-        <Drawer.Overlay className="fixed inset-0 z-40 bg-[#0F1F24]/42 transition-opacity duration-200" />
+        <Drawer.Overlay className="fixed inset-0 z-40 bg-scrim transition-opacity duration-200" />
         <Drawer.Content
           aria-describedby={undefined}
           className="fixed inset-x-0 bottom-0 z-50 mx-auto max-w-lg rounded-t-[24px] border-t border-x border-line bg-surface px-5 pt-3 pb-[calc(env(safe-area-inset-bottom)+1.5rem)] outline-none"
@@ -404,7 +404,7 @@ export function ScheduleBottomSheet({
               <Link
                 href={`/focus?planId=${encodeURIComponent(item.planId)}&stepId=${encodeURIComponent(item.stepId)}&sessionId=${encodeURIComponent(item.sessionId)}`}
                 onClick={onClose}
-                className="pressable inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-teal px-5 py-3 text-sm font-bold text-white hover:bg-teal-hover"
+                className="pressable inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-teal px-5 py-3 text-sm font-bold text-on-brand hover:bg-teal-hover"
               >
                 <Play className="h-4 w-4 fill-current" />
                 Start focus session
@@ -513,7 +513,7 @@ export function ScheduleBottomSheet({
                           <span
                             className="inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-semibold"
                             style={{
-                              backgroundColor: isSelected ? "#FFFFFF" : col.bg,
+                              backgroundColor: isSelected ? "var(--bg-surface)" : col.bg,
                               color: col.ink,
                             }}
                           >
@@ -545,7 +545,7 @@ export function ScheduleBottomSheet({
                   <button
                     type="button"
                     onClick={handlePullSelected}
-                    className="pressable inline-flex min-h-[48px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-teal px-5 py-3 text-sm font-bold text-white hover:bg-teal-hover"
+                    className="pressable inline-flex min-h-[48px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-teal px-5 py-3 text-sm font-bold text-on-brand hover:bg-teal-hover"
                   >
                     <Sparkles className="h-4 w-4" />
                     Pull into {formatDisplayTime(item.start)} gap
@@ -664,7 +664,7 @@ export function ScheduleBottomSheet({
                   <div className="flex items-center gap-2 pt-1">
                     <button
                       type="submit"
-                      className="pressable min-h-[42px] flex-1 cursor-pointer rounded-xl bg-teal px-4 text-xs font-bold text-white hover:bg-teal-hover"
+                      className="pressable min-h-[42px] flex-1 cursor-pointer rounded-xl bg-teal px-4 text-xs font-bold text-on-brand hover:bg-teal-hover"
                     >
                       Save changes
                     </button>
@@ -682,7 +682,7 @@ export function ScheduleBottomSheet({
                   <button
                     type="button"
                     onClick={handleCancelClassToday}
-                    className="pressable inline-flex min-h-[46px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-teal bg-teal-soft px-4 py-3 text-xs font-bold text-teal-dark hover:bg-teal hover:text-white"
+                    className="pressable inline-flex min-h-[46px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-teal bg-teal-soft px-4 py-3 text-xs font-bold text-teal-dark hover:bg-teal hover:text-on-brand"
                   >
                     <CalendarOff className="h-4 w-4" />
                     Class cancelled today → Free{" "}
@@ -713,7 +713,7 @@ export function ScheduleBottomSheet({
                       <button
                         type="button"
                         onClick={handleDeleteClass}
-                        className="pressable inline-flex min-h-[42px] cursor-pointer items-center justify-center rounded-xl bg-danger px-3 py-2 text-xs font-bold text-white"
+                        className="pressable inline-flex min-h-[42px] cursor-pointer items-center justify-center rounded-xl bg-danger px-3 py-2 text-xs font-bold text-on-brand"
                       >
                         Confirm delete
                       </button>

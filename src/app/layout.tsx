@@ -2,6 +2,9 @@ import type { Metadata, Viewport } from "next";
 import { Plus_Jakarta_Sans, Roboto_Mono } from "next/font/google";
 import { Toaster } from "sonner";
 import { LapangProvider } from "@/components/providers/lapang-provider";
+import { ServiceWorkerRegister } from "@/components/pwa/service-worker-register";
+import { ThemeController } from "@/components/pwa/theme-controller";
+import { THEME_BOOT_SCRIPT, THEME_COLORS } from "@/lib/theme";
 import "./globals.css";
 
 const plusJakarta = Plus_Jakarta_Sans({
@@ -39,7 +42,10 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#0D7482",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: THEME_COLORS.light },
+    { media: "(prefers-color-scheme: dark)", color: THEME_COLORS.dark },
+  ],
 };
 
 export default function RootLayout({
@@ -53,19 +59,24 @@ export default function RootLayout({
       suppressHydrationWarning
       className={`${plusJakarta.variable} ${robotoMono.variable}`}
     >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />
+      </head>
       <body
         suppressHydrationWarning
         className="min-h-dvh bg-canvas text-ink antialiased"
       >
+        <ThemeController />
+        <ServiceWorkerRegister />
         <LapangProvider>
           {children}
           <Toaster
             position="top-center"
             toastOptions={{
               style: {
-                background: "#FFFFFF",
-                color: "#0F1F24",
-                border: "1px solid #D6E0E4",
+                background: "var(--bg-surface)",
+                color: "var(--ink-primary)",
+                border: "1px solid var(--border-line)",
                 boxShadow: "none",
                 borderRadius: "12px",
               },
