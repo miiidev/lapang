@@ -62,27 +62,27 @@
 html[data-theme="dark"] {
   color-scheme: dark;
 
-  --bg-canvas: #0b1511;
-  --bg-surface: #122019;
-  --bg-muted: #1a2c23;
+  --bg-canvas: #121416;
+  --bg-surface: #1b1e21;
+  --bg-muted: #25292d;
 
-  --ink-primary: #e7f5ee;
-  --ink-secondary: #a2bcaf;
-  --ink-subtle: #86a294;
+  --ink-primary: #eceef0;
+  --ink-secondary: #aeb4ba;
+  --ink-subtle: #8d949b;
   --ink-on-brand: #03251a;
 
   --brand-teal: #34d399;
   --brand-teal-hover: #5ee0ae;
   --brand-teal-dark: #6ee7b7;
-  --brand-teal-soft: #0f3527;
-  --brand-teal-tint: #1f5c45;
+  --brand-teal-soft: #14302a;
+  --brand-teal-tint: #1f5243;
 
-  --border-line: #22362c;
-  --border-strong: #33503f;
+  --border-line: #2c3136;
+  --border-strong: #3e444a;
 
-  --class-bg: #1c2822;
-  --class-border: #2c3c33;
-  --class-ink: #c3d5ca;
+  --class-bg: #1f2327;
+  --class-border: #30363c;
+  --class-ink: #c9cfd5;
 
   --urgent: #f2a54a;
   --urgent-bg: #2e1f0c;

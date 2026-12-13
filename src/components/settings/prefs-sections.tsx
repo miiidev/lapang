@@ -95,8 +95,8 @@ function ThemePreview({ value }: { value: ThemePref }) {
     </span>
   );
   const dark = (
-    <span className="flex h-full flex-1 flex-col gap-1.5 bg-[#0B1511] p-1.5">
-      <span className="h-4 rounded bg-[#122019]" />
+    <span className="flex h-full flex-1 flex-col gap-1.5 bg-[#121416] p-1.5">
+      <span className="h-4 rounded bg-[#1B1E21]" />
       <span className="h-2.5 rounded bg-[#34D399]" />
     </span>
   );

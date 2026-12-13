@@ -4,7 +4,7 @@ export type ResolvedTheme = "light" | "dark";
 
 export const THEME_COLORS: Record<ResolvedTheme, string> = {
   light: "#F5FBF7",
-  dark: "#0B1511",
+  dark: "#121416",
 };
 
 export function resolveTheme(
