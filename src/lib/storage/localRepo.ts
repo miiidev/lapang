@@ -55,7 +55,7 @@ function makeId(): string {
 
 /**
  * Local-first implementation of StorageRepository.
- * Mirrors Postgres jsonb + rev concurrency semantics so swapping to Supabase later requires zero UI changes.
+ * Mirrors Postgres jsonb + rev concurrency semantics so swapping to FirebaseStorageRepository requires zero UI changes.
  */
 export class LocalStorageRepository implements StorageRepository {
   readonly mode = "local" as const;

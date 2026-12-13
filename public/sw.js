@@ -25,6 +25,7 @@ const SHELL_ROUTES = [
   "/manifest.webmanifest",
   "/icon.svg",
   "/icon-maskable.svg",
+  "/apple-touch-icon.png",
 ];
 
 self.addEventListener("install", (event) => {

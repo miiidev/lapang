@@ -5,7 +5,7 @@ let singletonRepo: StorageRepository | null = null;
 
 /**
  * Single repository entry point for the entire UI.
- * When cloud sync (Supabase) is added later, swap or wrap this factory in one place.
+ * Signed-in users are switched to FirebaseStorageRepository by LapangProvider.
  */
 export function getStorageRepo(): StorageRepository {
   if (!singletonRepo) {

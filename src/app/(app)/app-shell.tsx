@@ -28,14 +28,18 @@ const NAV_ITEMS = [
 
 function LapangLogoMark() {
   return (
-    <div
+    // Same artwork as public/icon.svg (fixed brand colours, not theme tokens).
+    <svg
       aria-hidden="true"
-      className="flex h-9 w-9 shrink-0 flex-col justify-center gap-[3px] rounded-[10px] bg-teal px-2"
+      viewBox="0 0 512 512"
+      className="h-9 w-9 shrink-0"
+      fill="none"
     >
-      <span className="h-[4px] w-full rounded-full bg-teal-tint" />
-      <span className="h-[4px] w-3.5 rounded-full bg-surface" />
-      <span className="h-[4px] w-full rounded-full bg-teal-tint" />
-    </div>
+      <rect width="512" height="512" rx="120" fill="#12B886" />
+      <rect x="150" y="124" width="84" height="264" rx="42" fill="#FFFFFF" />
+      <rect x="150" y="304" width="214" height="84" rx="42" fill="#FFFFFF" />
+      <circle cx="344" cy="176" r="50" fill="#FFD43B" />
+    </svg>
   );
 }
 
