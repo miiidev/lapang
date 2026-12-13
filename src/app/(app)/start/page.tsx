@@ -73,7 +73,7 @@ export default function StartBriefPage() {
         ? {
             label: "Ready to read ✓",
             barColor: "var(--brand-teal)",
-            textColor: "text-teal",
+            textColor: "text-teal-dark",
           }
         : {
             label: `${200 - charCount} more chars needed`,
@@ -243,7 +243,7 @@ export default function StartBriefPage() {
     <div className="space-y-5">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <p className="font-mono text-[11px] font-semibold tracking-widest text-teal uppercase">
+          <p className="font-mono text-[11px] font-semibold tracking-widest text-teal-dark uppercase">
             ADD ASSIGNMENT BRIEF
           </p>
           <h1 className="mt-0.5 text-2xl font-extrabold tracking-[-0.02em] text-ink">
@@ -255,14 +255,14 @@ export default function StartBriefPage() {
           </p>
         </div>
         <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-muted px-2.5 py-1 text-[11px] font-semibold text-ink-secondary">
-          <ShieldCheck className="h-3.5 w-3.5 text-teal" />
+          <ShieldCheck className="h-3.5 w-3.5 text-teal-dark" />
           Brief not stored
         </span>
       </div>
 
       {sharedName && (
         <section className="flex items-center gap-3 rounded-[14px] border-[1.5px] border-teal bg-surface p-3.5">
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] bg-teal-soft text-teal">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] bg-teal-soft text-teal-dark">
             <Share2 className="h-5 w-5" />
           </span>
           <div className="min-w-0">
@@ -327,11 +327,11 @@ export default function StartBriefPage() {
       >
         {isDragOver ? (
           <div className="flex flex-col items-center justify-center py-12 text-center">
-            <FileUp className="h-7 w-7 text-teal" />
+            <FileUp className="h-7 w-7 text-teal-dark" />
             <p className="mt-2 text-sm font-bold text-teal-dark">
               Drop PDF, DOCX, or TXT brief to extract
             </p>
-            <p className="mt-0.5 text-xs text-teal">
+            <p className="mt-0.5 text-xs text-teal-dark">
               Parsed 100% in your browser · Never stored on server
             </p>
           </div>
@@ -345,7 +345,7 @@ export default function StartBriefPage() {
                   onClick={() => fileRef.current?.click()}
                   className="pressable inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-[10px] border border-line-strong bg-surface px-3 py-1.5 text-xs font-semibold text-ink hover:bg-muted"
                 >
-                  <FileUp className="h-3.5 w-3.5 text-teal" />
+                  <FileUp className="h-3.5 w-3.5 text-teal-dark" />
                   {isExtractingFile ? "Extracting..." : "Upload PDF / DOCX"}
                 </button>
 

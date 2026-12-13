@@ -341,7 +341,7 @@ export default function TimetablePage() {
     <div className="space-y-6">
       {/* Page Header */}
       <div>
-        <p className="font-mono text-[11px] font-semibold tracking-widest text-teal uppercase">
+        <p className="font-mono text-[11px] font-semibold tracking-widest text-teal-dark uppercase">
           TIMETABLE SETUP
         </p>
         <h1 className="mt-0.5 text-2xl font-extrabold tracking-[-0.02em] text-ink">
@@ -356,7 +356,7 @@ export default function TimetablePage() {
       {/* Unified Fast Import Card */}
       <section className="rounded-2xl border-[1.5px] border-teal bg-surface p-4 sm:p-5 space-y-3.5">
         <div className="flex items-center justify-between gap-2">
-          <span className="font-mono text-[11px] font-bold tracking-widest text-teal uppercase">
+          <span className="font-mono text-[11px] font-bold tracking-widest text-teal-dark uppercase">
             FAST IMPORT (PORTAL · .ICS · PDF · SCREENSHOT)
           </span>
           <span className="rounded-full bg-teal-soft px-2.5 py-0.5 font-mono text-[11px] font-bold text-teal-dark">
@@ -389,7 +389,7 @@ export default function TimetablePage() {
             onClick={() => fileInputRef.current?.click()}
             className="inline-flex min-h-[42px] cursor-pointer items-center justify-center gap-1.5 rounded-[10px] border border-line-strong bg-surface px-3.5 py-2 text-xs font-semibold text-ink hover:bg-muted"
           >
-            <FileUp className="h-3.5 w-3.5 text-teal" />
+            <FileUp className="h-3.5 w-3.5 text-teal-dark" />
             Upload .ics / PDF / Screenshot
           </button>
 
@@ -953,7 +953,7 @@ export default function TimetablePage() {
       {/* One-Off Busy Blocks & Days Off */}
       <section className="rounded-2xl border border-line bg-surface p-4 sm:p-5 space-y-3.5">
         <div className="flex items-center gap-2">
-          <CalendarPlus className="h-4 w-4 text-teal" />
+          <CalendarPlus className="h-4 w-4 text-teal-dark" />
           <h2 className="font-mono text-[11px] font-bold tracking-widest text-ink-secondary uppercase">
             BUSY BLOCKS &amp; DAYS OFF ({tt.busy.length})
           </h2>
@@ -1050,7 +1050,7 @@ export default function TimetablePage() {
       </section>
 
       <p className="flex items-center gap-1.5 text-[11px] text-ink-subtle">
-        <ImageIcon className="h-3.5 w-3.5 text-teal" />
+        <ImageIcon className="h-3.5 w-3.5 text-teal-dark" />
         Timetable pastes, PDFs, and screenshots are parsed transiently and never
         stored on the server.
       </p>

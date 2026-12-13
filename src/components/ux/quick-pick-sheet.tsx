@@ -168,7 +168,7 @@ export function QuickPickSheet({
                   : ""}
               </p>
               <p className="flex items-center gap-1.5 text-xs font-semibold text-teal-dark">
-                <Sparkles className="h-3.5 w-3.5 text-teal" />
+                <Sparkles className="h-3.5 w-3.5 text-teal-dark" />
                 {fitNote(best, minutes)} · was {formatDisplayDate(best.date)}
               </p>
             </div>
@@ -189,7 +189,7 @@ export function QuickPickSheet({
                     {p.dueDate ? ` · due ${formatDisplayDate(p.dueDate)}` : ""}
                   </span>
                 </span>
-                <span className="shrink-0 text-[13px] font-bold text-teal">
+                <span className="shrink-0 text-[13px] font-bold text-teal-dark">
                   Select
                 </span>
               </button>

@@ -292,7 +292,7 @@ export default function WeekPage() {
       <div className="flex items-center justify-between gap-2">
         <div>
           <div className="flex items-center gap-2">
-            <p className="font-mono text-[11px] font-semibold tracking-widest text-teal uppercase">
+            <p className="font-mono text-[11px] font-semibold tracking-widest text-teal-dark uppercase">
               WEEK SCHEDULE
             </p>
             <button
@@ -392,7 +392,7 @@ export default function WeekPage() {
             <div
               key={d}
               className={`border-l border-line px-2 py-2 font-mono text-[10px] font-bold uppercase ${
-                d === today ? "text-teal" : "text-ink-subtle"
+                d === today ? "text-teal-dark" : "text-ink-subtle"
               }`}
             >
               {spanMode === "7d"
@@ -634,7 +634,7 @@ export default function WeekPage() {
                       style={{ top: `${top}px`, height: `${height}px` }}
                       className="pressable absolute inset-x-1 flex cursor-pointer items-center justify-center rounded-lg border border-dashed border-teal/60 bg-canvas/80 px-1 hover:bg-teal-soft/60"
                     >
-                      <span className="truncate font-mono text-[9px] font-semibold text-teal">
+                      <span className="truncate font-mono text-[9px] font-semibold text-teal-dark">
                         Lapang
                       </span>
                     </button>
@@ -751,7 +751,7 @@ export default function WeekPage() {
         <span className="font-mono text-[11px] font-bold text-teal-dark">
           {weekStats.slottedHrs}h slotted · {weekStats.lapangHrs}h lapang left
         </span>
-        <span className="font-mono text-[11px] font-semibold text-teal">
+        <span className="font-mono text-[11px] font-semibold text-teal-dark">
           0 conflicts
         </span>
       </div>

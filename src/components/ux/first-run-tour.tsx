@@ -158,7 +158,7 @@ export function FirstRunTour({ enabled }: { enabled: boolean }) {
           width: `min(${CARD_WIDTH}px, calc(100vw - 24px))`,
         }}
       >
-        <p className="font-mono text-[10px] font-bold tracking-widest text-teal uppercase">
+        <p className="font-mono text-[10px] font-bold tracking-widest text-teal-dark uppercase">
           Step {index + 1} of {steps.length}
         </p>
         <h2

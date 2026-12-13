@@ -47,7 +47,7 @@ export function BriefReadingProgress({ sourceLabel }: { sourceLabel: string }) {
           <span className="truncate font-mono text-xs font-semibold text-ink-secondary">
             {sourceLabel}
           </span>
-          <span className="font-mono text-xs font-bold text-teal">
+          <span className="font-mono text-xs font-bold text-teal-dark">
             {progress}%
           </span>
         </div>
@@ -78,7 +78,7 @@ export function BriefReadingProgress({ sourceLabel }: { sourceLabel: string }) {
                 className="flex items-center gap-2.5 text-[13px]"
               >
                 {state === "done" ? (
-                  <CheckCircle2 className="h-[18px] w-[18px] shrink-0 text-teal" />
+                  <CheckCircle2 className="h-[18px] w-[18px] shrink-0 text-teal-dark" />
                 ) : state === "active" ? (
                   <span className="flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full border-2 border-teal">
                     <span className="h-2 w-2 animate-pulse rounded-full bg-teal" />

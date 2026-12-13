@@ -89,15 +89,15 @@ const THEMES: Array<{ value: ThemePref; label: string; Icon: typeof Sun }> = [
 
 function ThemePreview({ value }: { value: ThemePref }) {
   const light = (
-    <span className="flex h-full flex-1 flex-col gap-1.5 bg-[#F4F7F8] p-1.5">
+    <span className="flex h-full flex-1 flex-col gap-1.5 bg-[#F5FBF7] p-1.5">
       <span className="h-4 rounded bg-[#FFFFFF]" />
-      <span className="h-2.5 rounded bg-[#0D7482]" />
+      <span className="h-2.5 rounded bg-[#12B886]" />
     </span>
   );
   const dark = (
-    <span className="flex h-full flex-1 flex-col gap-1.5 bg-[#0B1417] p-1.5">
-      <span className="h-4 rounded bg-[#121E22]" />
-      <span className="h-2.5 rounded bg-[#2BB3C0]" />
+    <span className="flex h-full flex-1 flex-col gap-1.5 bg-[#0B1511] p-1.5">
+      <span className="h-4 rounded bg-[#122019]" />
+      <span className="h-2.5 rounded bg-[#34D399]" />
     </span>
   );
   return (
@@ -292,7 +292,7 @@ export function RemindersSection() {
       <p className="flex items-center gap-1.5 pt-2 text-[11px] text-ink-subtle">
         {permission === "granted" ? (
           <>
-            <CheckCircle2 className="h-3.5 w-3.5 text-teal" />
+            <CheckCircle2 className="h-3.5 w-3.5 text-teal-dark" />
             Notifications allowed in this browser · delivered while Lapang is
             open or in the background
           </>
@@ -344,7 +344,7 @@ export function FocusSection() {
             save({ tourDone: false });
             router.push("/");
           }}
-          className="cursor-pointer text-xs font-bold text-teal hover:text-teal-dark"
+          className="cursor-pointer text-xs font-bold text-teal-dark hover:text-teal-dark"
         >
           Replay app tour
         </button>

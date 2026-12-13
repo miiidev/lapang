@@ -75,7 +75,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     if (session.mode === "firebase") {
       return (
         <span className="inline-flex items-center gap-1 rounded-full bg-teal-soft px-2 py-0.5 font-mono text-[10px] font-bold text-teal-dark">
-          <Cloud className="h-3 w-3 text-teal" />
+          <Cloud className="h-3 w-3 text-teal-dark" />
           Synced
         </span>
       );
@@ -132,7 +132,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               >
                 <Icon
                   className={`h-[18px] w-[18px] ${
-                    active ? "text-teal" : "text-ink-subtle"
+                    active ? "text-teal-dark" : "text-ink-subtle"
                   }`}
                 />
                 {item.label}
@@ -223,7 +223,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               >
                 <Icon
                   className={`h-[19px] w-[19px] ${
-                    active ? "text-teal" : "text-ink-subtle"
+                    active ? "text-teal-dark" : "text-ink-subtle"
                   }`}
                 />
                 <span className="text-[11px] leading-none">{item.label}</span>

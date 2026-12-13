@@ -154,7 +154,7 @@ export default function SettingsPage() {
   return (
     <div className="space-y-5">
       <div>
-        <p className="font-mono text-[11px] font-semibold tracking-widest text-teal uppercase">
+        <p className="font-mono text-[11px] font-semibold tracking-widest text-teal-dark uppercase">
           SETTINGS &amp; DATA
         </p>
         <h1 className="mt-0.5 text-2xl font-extrabold tracking-[-0.02em] text-ink">
@@ -167,9 +167,9 @@ export default function SettingsPage() {
         <div className="flex items-center justify-between gap-2">
           <span className="inline-flex items-center gap-2 text-sm font-bold text-ink">
             {session.mode === "firebase" ? (
-              <Cloud className="h-4 w-4 text-teal" />
+              <Cloud className="h-4 w-4 text-teal-dark" />
             ) : (
-              <HardDrive className="h-4 w-4 text-teal" />
+              <HardDrive className="h-4 w-4 text-teal-dark" />
             )}
             {session.mode === "firebase"
               ? "Firebase Cloud Sync Active"
@@ -237,7 +237,7 @@ export default function SettingsPage() {
       <section className="rounded-2xl border border-line bg-surface p-4 space-y-3">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <MonitorSmartphone className="h-4 w-4 text-teal" />
+            <MonitorSmartphone className="h-4 w-4 text-teal-dark" />
             <div>
               <p className="text-sm font-bold text-ink">
                 Install Lapang as an App
@@ -297,7 +297,7 @@ export default function SettingsPage() {
             onClick={handleExport}
             className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-[10px] border border-line-strong bg-surface px-4 py-2.5 text-xs font-bold text-ink hover:bg-muted"
           >
-            <Download className="h-4 w-4 text-teal" />
+            <Download className="h-4 w-4 text-teal-dark" />
             Export JSON backup
           </button>
 
@@ -306,7 +306,7 @@ export default function SettingsPage() {
             onClick={() => fileInputRef.current?.click()}
             className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-[10px] border border-line-strong bg-surface px-4 py-2.5 text-xs font-bold text-ink hover:bg-muted"
           >
-            <Upload className="h-4 w-4 text-teal" />
+            <Upload className="h-4 w-4 text-teal-dark" />
             Restore JSON backup
           </button>
           <input
@@ -326,7 +326,7 @@ export default function SettingsPage() {
           }}
           className="inline-flex min-h-[44px] w-full cursor-pointer items-center justify-center gap-2 rounded-[10px] bg-teal-soft px-4 py-2.5 text-xs font-bold text-teal-dark"
         >
-          <Sparkles className="h-4 w-4 text-teal" />
+          <Sparkles className="h-4 w-4 text-teal-dark" />
           Load sample semester
         </button>
       </section>

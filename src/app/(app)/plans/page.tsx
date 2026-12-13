@@ -94,7 +94,7 @@ export default function PlansPage() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <p className="font-mono text-[11px] font-semibold tracking-widest text-teal uppercase">
+          <p className="font-mono text-[11px] font-semibold tracking-widest text-teal-dark uppercase">
             ASSIGNMENT PLANS ({plans.length}/20)
           </p>
           <h1 className="mt-0.5 text-2xl font-extrabold tracking-[-0.02em] text-ink">
@@ -111,7 +111,7 @@ export default function PlansPage() {
               }
               className="pressable inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-[10px] border border-line-strong bg-surface px-3 py-2 text-xs font-semibold text-ink hover:bg-muted"
             >
-              <CalendarArrowDown className="h-3.5 w-3.5 text-teal" />
+              <CalendarArrowDown className="h-3.5 w-3.5 text-teal-dark" />
               Export all .ics
             </button>
           )}
@@ -215,12 +215,12 @@ export default function PlansPage() {
                     >
                       {isCopied ? (
                         <>
-                          <Check className="h-3.5 w-3.5 text-teal" />
+                          <Check className="h-3.5 w-3.5 text-teal-dark" />
                           Copied!
                         </>
                       ) : (
                         <>
-                          <Copy className="h-3.5 w-3.5 text-teal" />
+                          <Copy className="h-3.5 w-3.5 text-teal-dark" />
                           WhatsApp
                         </>
                       )}
@@ -236,7 +236,7 @@ export default function PlansPage() {
                       }
                       className="pressable inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-lg border border-line bg-canvas px-2.5 py-1 text-xs font-semibold text-ink hover:bg-muted"
                     >
-                      <CalendarArrowDown className="h-3.5 w-3.5 text-teal" />
+                      <CalendarArrowDown className="h-3.5 w-3.5 text-teal-dark" />
                       .ics
                     </button>
 
@@ -406,7 +406,7 @@ export default function PlansPage() {
                                     className={`font-mono text-[10px] font-bold uppercase ${
                                       r.quote_unverified
                                         ? "text-urgent"
-                                        : "text-teal"
+                                        : "text-teal-dark"
                                     }`}
                                   >
                                     {r.quote_unverified

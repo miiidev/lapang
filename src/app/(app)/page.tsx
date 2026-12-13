@@ -219,7 +219,7 @@ export default function NowPage() {
     return (
       <div className="space-y-5">
         <div>
-          <p className="font-mono text-[11px] font-semibold tracking-widest text-teal uppercase">
+          <p className="font-mono text-[11px] font-semibold tracking-widest text-teal-dark uppercase">
             {formatDisplayDate(today)}
           </p>
           <h1 className="mt-0.5 text-2xl font-extrabold tracking-[-0.02em] text-ink">
@@ -254,7 +254,7 @@ export default function NowPage() {
               }}
               className="pressable inline-flex min-h-[44px] flex-1 cursor-pointer items-center justify-center gap-2 rounded-[10px] border border-line-strong bg-surface px-4 py-2.5 text-sm font-semibold text-ink hover:bg-muted"
             >
-              <Sparkles className="h-4 w-4 text-teal" />
+              <Sparkles className="h-4 w-4 text-teal-dark" />
               Try sample semester
             </button>
           </div>
@@ -555,7 +555,7 @@ export default function NowPage() {
       {/* Header Row */}
       <div className="flex items-center justify-between gap-3">
         <div>
-          <p className="font-mono text-[11px] font-semibold tracking-widest text-teal uppercase">
+          <p className="font-mono text-[11px] font-semibold tracking-widest text-teal-dark uppercase">
             {formatDisplayDate(today)}
           </p>
           <h1 className="mt-0.5 text-2xl font-extrabold tracking-[-0.02em] whitespace-nowrap text-ink">
@@ -567,7 +567,7 @@ export default function NowPage() {
           <button
             type="button"
             onClick={() => setQuickPickOpen(true)}
-            className="pressable inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-full border border-teal-tint bg-teal-soft px-3.5 py-1.5 text-xs font-bold text-teal-dark"
+            className="pressable inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-full border border-lemon bg-lemon-soft px-3.5 py-1.5 text-xs font-bold text-lemon-ink hover:brightness-[0.97]"
           >
             <Zap className="h-3.5 w-3.5" />
             I have time
@@ -579,7 +579,7 @@ export default function NowPage() {
             aria-label="Reshuffle"
             className="pressable inline-flex min-h-[38px] min-w-[38px] cursor-pointer items-center justify-center gap-1.5 rounded-full border border-line bg-surface px-2.5 py-1.5 text-xs font-semibold text-ink hover:bg-muted sm:px-3.5"
           >
-            <RefreshCw className="h-3.5 w-3.5 text-teal" />
+            <RefreshCw className="h-3.5 w-3.5 text-teal-dark" />
             <span className="sr-only sm:not-sr-only">Reshuffle</span>
           </button>
         </div>
@@ -655,7 +655,7 @@ export default function NowPage() {
               />
               {upNext.shortLabel}
             </span>
-            <span className="font-mono text-[10px] font-bold text-teal uppercase">
+            <span className="font-mono text-[10px] font-bold text-teal-dark uppercase">
               {getUpNextTimingBadge(upNext)}
             </span>
           </div>
@@ -693,7 +693,7 @@ export default function NowPage() {
               onClick={() => handleQuickToggleDone(upNext)}
               className="pressable inline-flex min-h-[40px] cursor-pointer items-center justify-center gap-1.5 rounded-[10px] border border-line-strong bg-surface px-3.5 py-2 text-[13px] font-semibold text-ink hover:bg-muted"
             >
-              <Check className="h-3.5 w-3.5 text-teal" />
+              <Check className="h-3.5 w-3.5 text-teal-dark" />
               Mark done
             </button>
           </div>
@@ -1129,7 +1129,7 @@ export default function NowPage() {
                     }
                     className="pressable flex w-full cursor-pointer items-center gap-3 rounded-xl border border-dashed border-teal bg-canvas px-3.5 py-3 text-left"
                   >
-                    <span className="w-12 shrink-0 font-mono text-[11px] font-semibold text-teal">
+                    <span className="w-12 shrink-0 font-mono text-[11px] font-semibold text-teal-dark">
                       {entry.start}
                     </span>
                     <div className="min-w-0 flex-1">

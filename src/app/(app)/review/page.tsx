@@ -266,7 +266,7 @@ export default function ReviewBriefPage() {
 
       {/* Editable Plan Title & Course Metadata */}
       <section className="space-y-2.5">
-        <p className="font-mono text-[11px] font-semibold tracking-widest text-teal uppercase">
+        <p className="font-mono text-[11px] font-semibold tracking-widest text-teal-dark uppercase">
           {draft.data.source === "ai" ? "AI BRIEF BREAKDOWN" : "MANUAL PLAN"}
         </p>
         <input
@@ -356,7 +356,7 @@ export default function ReviewBriefPage() {
               <p
                 className={`font-mono text-[11px] font-bold uppercase ${
                   primaryDel.date_confirmed && primaryDel.due_date
-                    ? "text-teal"
+                    ? "text-teal-dark"
                     : "text-urgent"
                 }`}
               >
@@ -471,7 +471,7 @@ export default function ReviewBriefPage() {
               {verifiedQuotesCount}/{draft.data.rubric.length} rubric quotes
               verified from brief
             </span>
-            <span className="inline-flex items-center gap-1.5 font-mono text-xs font-bold text-teal">
+            <span className="inline-flex items-center gap-1.5 font-mono text-xs font-bold text-teal-dark">
               {totalEstHours}h total
               {showRubric ? (
                 <ChevronUp className="h-3.5 w-3.5" />
@@ -497,7 +497,7 @@ export default function ReviewBriefPage() {
                     </span>
                     <span
                       className={`font-mono text-[10px] font-bold uppercase ${
-                        r.quote_unverified ? "text-urgent" : "text-teal"
+                        r.quote_unverified ? "text-urgent" : "text-teal-dark"
                       }`}
                     >
                       {r.quote_unverified ? "Unverified quote" : "Verified"}
@@ -538,13 +538,13 @@ export default function ReviewBriefPage() {
               onClick={() => setShowMergeBox((v) => !v)}
               className="inline-flex cursor-pointer items-center gap-1 text-xs font-semibold text-ink-secondary hover:text-ink"
             >
-              <GitMerge className="h-3.5 w-3.5 text-teal" />
+              <GitMerge className="h-3.5 w-3.5 text-teal-dark" />
               Merge 2nd brief
             </button>
             <button
               type="button"
               onClick={handleAddStep}
-              className="inline-flex cursor-pointer items-center gap-1 text-xs font-bold text-teal"
+              className="inline-flex cursor-pointer items-center gap-1 text-xs font-bold text-teal-dark"
             >
               <Plus className="h-3.5 w-3.5" />
               Add step
@@ -703,7 +703,7 @@ export default function ReviewBriefPage() {
             </span>
             <span
               className={`font-mono text-[11px] font-bold ${
-                fit.unscheduledHours > 0 ? "text-urgent" : "text-teal"
+                fit.unscheduledHours > 0 ? "text-urgent" : "text-teal-dark"
               }`}
             >
               {fit.unscheduledHours > 0 ? "Tight week" : "0 clashes"}

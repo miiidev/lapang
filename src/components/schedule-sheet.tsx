@@ -416,7 +416,7 @@ export function ScheduleBottomSheet({
                   onClick={handleToggleDone}
                   className="pressable inline-flex min-h-[42px] cursor-pointer items-center justify-center gap-1 rounded-[10px] border border-line-strong bg-surface px-2 py-2 text-xs font-semibold text-ink hover:bg-muted"
                 >
-                  <Check className="h-3.5 w-3.5 text-teal" />
+                  <Check className="h-3.5 w-3.5 text-teal-dark" />
                   {item.done ? "Undone" : "Mark done"}
                 </button>
                 <button
@@ -456,7 +456,7 @@ export function ScheduleBottomSheet({
             <div className="space-y-4">
               <div className="flex items-start justify-between gap-2">
                 <div>
-                  <p className="font-mono text-[10px] font-bold tracking-widest text-teal uppercase">
+                  <p className="font-mono text-[10px] font-bold tracking-widest text-teal-dark uppercase">
                     OPEN LAPANG GAP · {formatDisplayDate(item.date)}
                   </p>
                   <Drawer.Title className="mt-0.5 text-lg font-extrabold tracking-[-0.015em] text-ink">
@@ -523,7 +523,7 @@ export function ScheduleBottomSheet({
                             />
                             {cand.planLabel}
                           </span>
-                          <span className="font-mono text-[10px] font-bold text-teal uppercase">
+                          <span className="font-mono text-[10px] font-bold text-teal-dark uppercase">
                             {idx === 0 ? "BEST FIT · " : ""}
                             {Math.round((cand.fitMin / 60) * 10) / 10}h
                           </span>
@@ -696,7 +696,7 @@ export function ScheduleBottomSheet({
                       onClick={() => startClassEdit(item)}
                       className="pressable inline-flex min-h-[42px] cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-line bg-surface px-3 py-2 text-xs font-semibold text-ink hover:bg-muted"
                     >
-                      <PenLine className="h-3.5 w-3.5 text-teal" />
+                      <PenLine className="h-3.5 w-3.5 text-teal-dark" />
                       Edit class
                     </button>
 

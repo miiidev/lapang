@@ -3,8 +3,8 @@ import { PREFS_STORAGE_KEY, ThemePref } from "@/lib/prefs";
 export type ResolvedTheme = "light" | "dark";
 
 export const THEME_COLORS: Record<ResolvedTheme, string> = {
-  light: "#F4F7F8",
-  dark: "#0B1417",
+  light: "#F5FBF7",
+  dark: "#0B1511",
 };
 
 export function resolveTheme(

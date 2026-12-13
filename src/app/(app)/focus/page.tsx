@@ -579,7 +579,7 @@ function FocusSessionContent() {
           <button
             type="button"
             onClick={handleComplete}
-            className="pressable inline-flex min-h-[46px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-line bg-surface px-5 py-3 text-sm font-semibold text-teal hover:bg-teal-soft"
+            className="pressable inline-flex min-h-[46px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-line bg-surface px-5 py-3 text-sm font-semibold text-teal-dark hover:bg-teal-soft"
           >
             <Check className="h-4 w-4" />
             Mark step complete
