@@ -632,34 +632,45 @@ export function ScheduleBottomSheet({
                     placeholder="Venue (optional)"
                     className="min-h-[40px] w-full rounded-xl border border-line bg-canvas px-3 text-xs text-ink focus:border-teal focus:outline-none"
                   />
-                  <div className="grid grid-cols-3 gap-2">
-                    <select
-                      value={editDay}
-                      onChange={(e) =>
-                        setEditDay(Number(e.target.value) as WeekdayIndex)
-                      }
-                      className="min-h-[40px] rounded-xl border border-line bg-canvas px-2.5 text-xs font-semibold text-ink"
-                    >
-                      {DAY_LABELS.map((lbl, idx) => (
-                        <option key={lbl} value={idx}>
-                          {lbl}
-                        </option>
-                      ))}
-                    </select>
-                    <input
-                      type="time"
-                      step={900}
-                      value={editStart}
-                      onChange={(e) => setEditStart(e.target.value)}
-                      className="min-h-[40px] rounded-xl border border-line bg-canvas px-2 font-mono text-xs text-ink"
-                    />
-                    <input
-                      type="time"
-                      step={900}
-                      value={editEnd}
-                      onChange={(e) => setEditEnd(e.target.value)}
-                      className="min-h-[40px] rounded-xl border border-line bg-canvas px-2 font-mono text-xs text-ink"
-                    />
+                  <select
+                    aria-label="Day"
+                    value={editDay}
+                    onChange={(e) =>
+                      setEditDay(Number(e.target.value) as WeekdayIndex)
+                    }
+                    className="min-h-[40px] w-full rounded-xl border border-line bg-canvas px-2.5 text-xs font-semibold text-ink"
+                  >
+                    {DAY_LABELS.map((lbl, idx) => (
+                      <option key={lbl} value={idx}>
+                        {lbl}
+                      </option>
+                    ))}
+                  </select>
+                  <div className="grid grid-cols-2 gap-2">
+                    <label className="min-w-0 space-y-1">
+                      <span className="block text-[11px] font-semibold text-ink-secondary">
+                        Start
+                      </span>
+                      <input
+                        type="time"
+                        step={900}
+                        value={editStart}
+                        onChange={(e) => setEditStart(e.target.value)}
+                        className="min-h-[40px] w-full rounded-xl border border-line bg-canvas px-2 font-mono text-xs text-ink"
+                      />
+                    </label>
+                    <label className="min-w-0 space-y-1">
+                      <span className="block text-[11px] font-semibold text-ink-secondary">
+                        End
+                      </span>
+                      <input
+                        type="time"
+                        step={900}
+                        value={editEnd}
+                        onChange={(e) => setEditEnd(e.target.value)}
+                        className="min-h-[40px] w-full rounded-xl border border-line bg-canvas px-2 font-mono text-xs text-ink"
+                      />
+                    </label>
                   </div>
                   <div className="flex items-center gap-2 pt-1">
                     <button

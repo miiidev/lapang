@@ -489,13 +489,14 @@ export default function TimetablePage() {
                 className="min-h-[40px] rounded-lg border border-line bg-surface px-3 text-xs text-ink"
               />
             </div>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
               <select
+                aria-label="Day"
                 value={newClassDay}
                 onChange={(e) =>
                   setNewClassDay(Number(e.target.value) as WeekdayIndex)
                 }
-                className="min-h-[40px] rounded-lg border border-line bg-surface px-2.5 text-xs font-semibold text-ink"
+                className="col-span-2 min-h-[40px] w-full rounded-lg border border-line bg-surface px-2.5 text-xs font-semibold text-ink sm:col-span-1"
               >
                 {DAY_LABELS.map((lbl, idx) => (
                   <option key={lbl} value={idx}>
@@ -505,17 +506,19 @@ export default function TimetablePage() {
               </select>
               <input
                 type="time"
+                aria-label="Start time"
                 step={900}
                 value={newClassStart}
                 onChange={(e) => setNewClassStart(e.target.value)}
-                className="min-h-[40px] rounded-lg border border-line bg-surface px-2.5 font-mono text-xs text-ink"
+                className="min-h-[40px] w-full rounded-lg border border-line bg-surface px-2.5 font-mono text-xs text-ink"
               />
               <input
                 type="time"
+                aria-label="End time"
                 step={900}
                 value={newClassEnd}
                 onChange={(e) => setNewClassEnd(e.target.value)}
-                className="min-h-[40px] rounded-lg border border-line bg-surface px-2.5 font-mono text-xs text-ink"
+                className="min-h-[40px] w-full rounded-lg border border-line bg-surface px-2.5 font-mono text-xs text-ink"
               />
             </div>
             <div className="flex justify-end gap-2">

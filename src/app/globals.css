@@ -169,6 +169,25 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/*
+ * Mobile browsers give date/time inputs and selects a large intrinsic
+ * width, and grid/flex children won't shrink below it, so they overflow
+ * their card. Let them shrink to their container and keep the value
+ * left-aligned (iOS centres it by default).
+ */
+@layer base {
+  input[type="time"],
+  input[type="date"],
+  select {
+    min-width: 0;
+    max-width: 100%;
+  }
+  input[type="time"]::-webkit-date-and-time-value,
+  input[type="date"]::-webkit-date-and-time-value {
+    text-align: left;
+  }
+}
+
 /* Tabular figures for time, duration, dates, and counters */
 .font-mono {
   font-variant-numeric: tabular-nums;
