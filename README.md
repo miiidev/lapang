@@ -16,6 +16,11 @@
   - `POST /api/plan` extracts deliverables, due dates, rubric criteria + **verbatim quote verification**, format rules, warnings, and step hour estimates. Never writes assignment content; **never stores or logs brief text**.
   - Staged **reading progress** with skeleton previews while the AI reads. Briefs added while offline are **queued and read automatically** when the connection returns.
   - Editable review screen with live deterministic gap-fit preview, due-date confirmation, group-work step owners, and second-brief merging.
+- **Bring your own AI model (`/settings/ai`):**
+  - Read briefs and timetables with your own **OpenRouter, OpenAI, Gemini, Groq, Ollama** or any **OpenAI-compatible** model, using your own API key.
+  - The browser calls the provider **directly**: the key and the brief never reach Lapang's server, and the key is never synced to your account. It is kept on this device only (or only for this tab).
+  - *Test connection* checks the key and model and whether the model can read timetable screenshots; *Load list* fetches the provider's models.
+  - If your model fails, Lapang shows why and lets you choose: fix it, or read that one brief with Lapang's free AI. It never falls back silently.
 - **Deterministic 2-Phase Backward Scheduler (`src/lib/schedule/`):**
   - Pure TypeScript engine locked to `Asia/Kuala_Lumpur` plain strings (`YYYY-MM-DD`, `HH:MM`).
   - Schedules backward from `due_date - bufferDays` around fixed classes, Malaysian public holidays, busy blocks, mandatory breaks, and daily caps, coordinated across all active plans with **0 collisions**.
@@ -78,6 +83,7 @@ Lapang deploys to **Vercel** from `main`. Every push to `main` triggers a produc
 ## Known Limitations
 
 - **Reminders** are delivered only while Lapang is open (a background tab or installed app window counts). Delivery with the app fully closed would need a push server.
+- **Your own model** must allow browser calls (all five presets do). Ollama must be started with `OLLAMA_ORIGINS` set to the site's address, and works only in browsers that allow pages to reach `localhost`.
 - **Offline** covers pages you have already visited since the last deploy. Reading a new brief with AI needs a connection; it is queued until you are back online.
 
 ## Design & Posters

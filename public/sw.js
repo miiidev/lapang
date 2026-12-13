@@ -22,6 +22,7 @@ const SHELL_ROUTES = [
   "/review",
   "/focus",
   "/settings",
+  "/settings/ai",
   "/manifest.webmanifest",
   "/icon.svg",
   "/icon-maskable.svg",

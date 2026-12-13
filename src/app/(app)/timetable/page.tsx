@@ -14,11 +14,22 @@ import {
 import { toast } from "sonner";
 import { ColorSwatchPicker } from "@/components/color-swatch-picker";
 import { useLapang } from "@/components/providers/lapang-provider";
+import { AiCallError, describeAiError } from "@/lib/ai/chatJson";
+import { providerName } from "@/lib/ai/providers";
+import { parseTimetableWithAi } from "@/lib/ai/runAi";
+import { TimetableAiInput } from "@/lib/ai/timetablePipeline";
+import { useUserAiConfig } from "@/lib/hooks/use-user-ai";
 import {
   ScheduleBottomSheet,
   ScheduleSheetItem,
 } from "@/components/schedule-sheet";
+import {
+  EditModeBanner,
+  EditScheduleButton,
+  useScheduleEditMode,
+} from "@/components/schedule/edit-mode";
 import { SlidingSegmented } from "@/components/sliding-segmented";
+import { WeeklyClassGrid } from "@/components/timetable/weekly-class-grid";
 import {
   COURSE_COLORS,
   CourseColorKey,
@@ -28,12 +39,16 @@ import {
 import {
   addDays,
   formatDisplayDate,
+  formatDisplayTime,
   getTodayMY,
   WeekdayIndex,
 } from "@/lib/dates";
-import { extractDocxTextClient, extractPdfTextClient } from "@/lib/docs/extract";
+import {
+  extractDocxTextClient,
+  extractPdfTextClient,
+} from "@/lib/docs/extract";
 import { computeDayFreeBlocks } from "@/lib/schedule/freeTime";
-import { durationHours, timeToMinutes } from "@/lib/schedule/time";
+import { timeToMinutes } from "@/lib/schedule/time";
 import {
   BusyBlock,
   ClassBlock,
@@ -51,7 +66,6 @@ import {
 } from "@/lib/timetable/types";
 
 const DAY_LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as const;
-const GRID_HOURS = [8, 10, 12, 14, 16, 18, 20] as const;
 
 async function compressImageToDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -81,14 +95,21 @@ async function compressImageToDataUrl(file: File): Promise<string> {
 }
 
 export default function TimetablePage() {
-  const { timetableEnv, saveTimetable, updateClassSubjectColor, isReady } =
-    useLapang();
+  const {
+    timetableEnv,
+    saveTimetable,
+    updateClassSubjectColor,
+    moveFixedClass,
+    isReady,
+  } = useLapang();
+  const { isEditing, toggleEditing } = useScheduleEditMode();
   const tt = timetableEnv?.data ?? DEFAULT_TIMETABLE_DATA;
 
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
   const [sheetItem, setSheetItem] = useState<ScheduleSheetItem | null>(null);
   const [pasteInput, setPasteInput] = useState("");
   const [isParsing, setIsParsing] = useState(false);
+  const aiConfig = useUserAiConfig();
   const [preview, setPreview] = useState<TimetableParseResult | null>(null);
 
   // Manual class quick-add state
@@ -127,6 +148,43 @@ export default function TimetablePage() {
     return Math.round((totalMin / 60) * 10) / 10;
   }, [tt, preview]);
 
+  async function runAiTimetable(input: TimetableAiInput, useLapang = false) {
+    setIsParsing(true);
+    try {
+      const { result } = await parseTimetableWithAi({
+        input,
+        config: aiConfig,
+        useLapang,
+      });
+      setPreview(result);
+      toast.success(`AI extracted ${result.classes.length} class slot(s)`);
+    } catch (err) {
+      if (err instanceof AiCallError) {
+        toast.error(
+          describeAiError(
+            err,
+            providerName(aiConfig.provider),
+            aiConfig.provider,
+          ),
+          {
+            action: {
+              label: "Use Lapang AI",
+              onClick: () => void runAiTimetable(input, true),
+            },
+          },
+        );
+        return;
+      }
+      toast.error(
+        err instanceof Error
+          ? err.message
+          : "Could not detect classes automatically. Try formatting as 'CSC302 | Mon | 09:00 - 11:00'.",
+      );
+    } finally {
+      setIsParsing(false);
+    }
+  }
+
   async function runPortalOrAiParse(plainText: string, htmlText?: string) {
     const trimmed = plainText.trim();
     if (!trimmed && !htmlText) {
@@ -139,36 +197,18 @@ export default function TimetablePage() {
     if (tier1.classes.length > 0) {
       setPreview(tier1);
       toast.success(
-        `Extracted ${tier1.classes.length} class slot(s) instantly`
+        `Extracted ${tier1.classes.length} class slot(s) instantly`,
       );
       return;
     }
 
-    // Tier 2: Automatic fallback to server-side OpenRouter AI parser
-    setIsParsing(true);
-    try {
-      const res = await fetch("/api/timetable/parse", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: trimmed }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(
-          data.error ??
-            "Could not detect classes automatically. Try formatting as 'CSC302 | Mon | 09:00 - 11:00'."
-        );
-      }
-      setPreview(data as TimetableParseResult);
-      toast.success(`AI extracted ${data.classes?.length ?? 0} class slot(s)`);
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Parse failed");
-    } finally {
-      setIsParsing(false);
-    }
+    // Tier 2: AI reader (the user's own model if set, otherwise Lapang's)
+    await runAiTimetable({ text: trimmed });
   }
 
-  async function handlePasteEvent(e: React.ClipboardEvent<HTMLTextAreaElement>) {
+  async function handlePasteEvent(
+    e: React.ClipboardEvent<HTMLTextAreaElement>,
+  ) {
     const html = e.clipboardData.getData("text/html");
     const plain = e.clipboardData.getData("text/plain");
     if (html && /<table/i.test(html)) {
@@ -190,12 +230,14 @@ export default function TimetablePage() {
         const raw = await file.text();
         const res = parseTimetableIcs(raw);
         setPreview(res);
-        toast.success(`Parsed ${res.classes.length} recurring class(es) from .ics`);
+        toast.success(
+          `Parsed ${res.classes.length} recurring class(es) from .ics`,
+        );
       } else if (lower.endsWith(".pdf")) {
         const extracted = await extractPdfTextClient(file);
         if (extracted.looksScanned) {
           toast.error(
-            "This PDF looks scanned. Upload a screenshot image (.png / .jpg) instead."
+            "This PDF looks scanned. Upload a screenshot image (.png / .jpg) instead.",
           );
           return;
         }
@@ -207,19 +249,7 @@ export default function TimetablePage() {
         await runPortalOrAiParse(extracted.text);
       } else if (file.type.startsWith("image/")) {
         const imageDataUrl = await compressImageToDataUrl(file);
-        const res = await fetch("/api/timetable/parse", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ imageDataUrl }),
-        });
-        const data = await res.json();
-        if (!res.ok) {
-          throw new Error(data.error ?? "Screenshot AI parse failed.");
-        }
-        setPreview(data as TimetableParseResult);
-        toast.success(
-          `Extracted ${data.classes?.length ?? 0} class(es) from screenshot`
-        );
+        await runAiTimetable({ imageDataUrl });
       } else {
         toast.error("Supported files: .ics, .pdf, .docx, .png, .jpg");
       }
@@ -285,9 +315,49 @@ export default function TimetablePage() {
     toast.success("Removed class");
   }
 
+  function openClassSheet(cls: ClassBlock) {
+    setSheetItem({
+      kind: "class",
+      classId: cls.id,
+      date: getTodayMY(),
+      day: cls.day,
+      name: cls.name,
+      start: cls.start,
+      end: cls.end,
+      venue: cls.venue,
+      color: cls.color,
+    });
+  }
+
+  async function handleMoveClass(
+    cls: ClassBlock,
+    next: { day: WeekdayIndex; start: string; end: string },
+  ) {
+    try {
+      await moveFixedClass(cls.id, next);
+      toast.success(
+        `Moved ${extractCourseCode(cls.name)} to ${DAY_LABELS[next.day]} · ${formatDisplayTime(next.start)}`,
+        {
+          action: {
+            label: "Undo",
+            onClick: () => {
+              void moveFixedClass(cls.id, {
+                day: cls.day,
+                start: cls.start,
+                end: cls.end,
+              });
+            },
+          },
+        },
+      );
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not move class.");
+    }
+  }
+
   async function updateBoundary<K extends keyof TimetableData>(
     key: K,
-    val: TimetableData[K]
+    val: TimetableData[K],
   ) {
     await saveTimetable({ ...tt, [key]: val });
   }
@@ -348,10 +418,179 @@ export default function TimetablePage() {
           Anchor your classes
         </h1>
         <p className="mt-1 text-xs leading-relaxed text-ink-secondary">
-          Import once from your university portal so Lapang only schedules inside
-          real free time.
+          Import once from your university portal so Lapang only schedules
+          inside real free time.
         </p>
       </div>
+
+      {/* Weekly Classes Section (Grid | List) */}
+      <section className="rounded-2xl border border-line bg-surface p-3 sm:p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="font-mono text-[11px] font-bold tracking-widest text-ink-secondary uppercase">
+              FIXED WEEKLY CLASSES ({tt.classes.length})
+            </h2>
+            <p className="text-xs text-ink-subtle">
+              {isEditing
+                ? "Editing · drag to move"
+                : "Locked · tap a class for details"}
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2">
+            {viewMode === "grid" && (
+              <EditScheduleButton
+                size="sm"
+                isEditing={isEditing}
+                onToggle={toggleEditing}
+              />
+            )}
+            <SlidingSegmented
+              size="sm"
+              value={viewMode}
+              onChange={setViewMode}
+              options={[
+                { value: "grid", label: "Grid" },
+                { value: "list", label: "List" },
+              ]}
+            />
+
+            <button
+              type="button"
+              onClick={() => setShowAddClass((v) => !v)}
+              className="pressable inline-flex min-h-[34px] cursor-pointer items-center gap-1 rounded-[10px] bg-teal-soft px-3 py-1.5 text-xs font-bold text-teal-dark"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Add class
+            </button>
+          </div>
+        </div>
+
+        {/* Inline Manual Class Form */}
+        {showAddClass && (
+          <form
+            onSubmit={handleAddManualClass}
+            className="rounded-xl border border-line bg-canvas p-3.5 space-y-3"
+          >
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+              <input
+                type="text"
+                required
+                placeholder="Course (e.g. CSC302 Software Eng)"
+                value={newClassName}
+                onChange={(e) => setNewClassName(e.target.value)}
+                className="min-h-[40px] rounded-lg border border-line bg-surface px-3 text-xs text-ink"
+              />
+              <input
+                type="text"
+                placeholder="Venue (optional, e.g. DK2)"
+                value={newClassVenue}
+                onChange={(e) => setNewClassVenue(e.target.value)}
+                className="min-h-[40px] rounded-lg border border-line bg-surface px-3 text-xs text-ink"
+              />
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              <select
+                value={newClassDay}
+                onChange={(e) =>
+                  setNewClassDay(Number(e.target.value) as WeekdayIndex)
+                }
+                className="min-h-[40px] rounded-lg border border-line bg-surface px-2.5 text-xs font-semibold text-ink"
+              >
+                {DAY_LABELS.map((lbl, idx) => (
+                  <option key={lbl} value={idx}>
+                    {lbl}
+                  </option>
+                ))}
+              </select>
+              <input
+                type="time"
+                step={900}
+                value={newClassStart}
+                onChange={(e) => setNewClassStart(e.target.value)}
+                className="min-h-[40px] rounded-lg border border-line bg-surface px-2.5 font-mono text-xs text-ink"
+              />
+              <input
+                type="time"
+                step={900}
+                value={newClassEnd}
+                onChange={(e) => setNewClassEnd(e.target.value)}
+                className="min-h-[40px] rounded-lg border border-line bg-surface px-2.5 font-mono text-xs text-ink"
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowAddClass(false)}
+                className="min-h-[38px] cursor-pointer rounded-lg px-3 text-xs font-semibold text-ink-secondary"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="min-h-[38px] cursor-pointer rounded-lg bg-teal px-4 text-xs font-bold text-on-brand"
+              >
+                Save class
+              </button>
+            </div>
+          </form>
+        )}
+
+        {isEditing && viewMode === "grid" && (
+          <EditModeBanner message="Drag a class to another day or time. Hold it at the edge to reach other days. Tap an empty column to add a class." />
+        )}
+
+        {viewMode === "grid" ? (
+          <WeeklyClassGrid
+            classes={tt.classes}
+            isEditing={isEditing}
+            onOpenClass={openClassSheet}
+            onMoveClass={(cls, next) => void handleMoveClass(cls, next)}
+            onAddAtDay={(day) => {
+              setNewClassDay(day);
+              setShowAddClass(true);
+            }}
+          />
+        ) : tt.classes.length === 0 ? (
+          <p className="text-xs text-ink-secondary">
+            No weekly classes yet. Paste from your uni portal above or tap + Add
+            class.
+          </p>
+        ) : (
+          <ul className="space-y-2">
+            {[...tt.classes]
+              .sort((a, b) =>
+                a.day === b.day
+                  ? a.start.localeCompare(b.start)
+                  : a.day - b.day,
+              )
+              .map((cls) => (
+                <li
+                  key={cls.id}
+                  className="flex items-center justify-between gap-3 rounded-xl border border-class-border bg-class-bg px-3.5 py-2.5"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate text-xs font-bold text-ink">
+                      {cls.name}
+                    </p>
+                    <p className="font-mono text-[11px] text-class-ink">
+                      {DAY_LABELS[cls.day]} {cls.start}–{cls.end}
+                      {cls.venue ? ` · ${cls.venue}` : ""}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    aria-label={`Remove ${cls.name}`}
+                    onClick={() => handleDeleteClass(cls.id)}
+                    className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-ink-secondary hover:bg-surface hover:text-danger"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                </li>
+              ))}
+          </ul>
+        )}
+      </section>
 
       {/* Unified Fast Import Card */}
       <section className="rounded-2xl border-[1.5px] border-teal bg-surface p-4 sm:p-5 space-y-3.5">
@@ -508,262 +747,6 @@ export default function TimetablePage() {
         )}
       </section>
 
-      {/* Weekly Classes Section (Grid | List) */}
-      <section className="rounded-2xl border border-line bg-surface p-4 sm:p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="font-mono text-[11px] font-bold tracking-widest text-ink-secondary uppercase">
-              FIXED WEEKLY CLASSES ({tt.classes.length})
-            </h2>
-            <p className="text-xs text-ink-subtle">
-              Tap + Add class or switch between Grid and List
-            </p>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <SlidingSegmented
-              size="sm"
-              value={viewMode}
-              onChange={setViewMode}
-              options={[
-                { value: "grid", label: "Grid" },
-                { value: "list", label: "List" },
-              ]}
-            />
-
-            <button
-              type="button"
-              onClick={() => setShowAddClass((v) => !v)}
-              className="pressable inline-flex min-h-[34px] cursor-pointer items-center gap-1 rounded-[10px] bg-teal-soft px-3 py-1.5 text-xs font-bold text-teal-dark"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              Add class
-            </button>
-          </div>
-        </div>
-
-        {/* Inline Manual Class Form */}
-        {showAddClass && (
-          <form
-            onSubmit={handleAddManualClass}
-            className="rounded-xl border border-line bg-canvas p-3.5 space-y-3"
-          >
-            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-              <input
-                type="text"
-                required
-                placeholder="Course (e.g. CSC302 Software Eng)"
-                value={newClassName}
-                onChange={(e) => setNewClassName(e.target.value)}
-                className="min-h-[40px] rounded-lg border border-line bg-surface px-3 text-xs text-ink"
-              />
-              <input
-                type="text"
-                placeholder="Venue (optional, e.g. DK2)"
-                value={newClassVenue}
-                onChange={(e) => setNewClassVenue(e.target.value)}
-                className="min-h-[40px] rounded-lg border border-line bg-surface px-3 text-xs text-ink"
-              />
-            </div>
-            <div className="grid grid-cols-3 gap-2">
-              <select
-                value={newClassDay}
-                onChange={(e) =>
-                  setNewClassDay(Number(e.target.value) as WeekdayIndex)
-                }
-                className="min-h-[40px] rounded-lg border border-line bg-surface px-2.5 text-xs font-semibold text-ink"
-              >
-                {DAY_LABELS.map((lbl, idx) => (
-                  <option key={lbl} value={idx}>
-                    {lbl}
-                  </option>
-                ))}
-              </select>
-              <input
-                type="time"
-                step={900}
-                value={newClassStart}
-                onChange={(e) => setNewClassStart(e.target.value)}
-                className="min-h-[40px] rounded-lg border border-line bg-surface px-2.5 font-mono text-xs text-ink"
-              />
-              <input
-                type="time"
-                step={900}
-                value={newClassEnd}
-                onChange={(e) => setNewClassEnd(e.target.value)}
-                className="min-h-[40px] rounded-lg border border-line bg-surface px-2.5 font-mono text-xs text-ink"
-              />
-            </div>
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setShowAddClass(false)}
-                className="min-h-[38px] cursor-pointer rounded-lg px-3 text-xs font-semibold text-ink-secondary"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                className="min-h-[38px] cursor-pointer rounded-lg bg-teal px-4 text-xs font-bold text-on-brand"
-              >
-                Save class
-              </button>
-            </div>
-          </form>
-        )}
-
-        {viewMode === "grid" ? (
-          <div className="overflow-hidden rounded-xl border border-line bg-surface">
-            {/* Header Row */}
-            <div className="grid grid-cols-[44px_repeat(7,minmax(0,1fr))] border-b border-line bg-canvas">
-              <div className="py-2" />
-              {DAY_LABELS.map((d, idx) => (
-                <button
-                  key={d}
-                  type="button"
-                  onClick={() => {
-                    setNewClassDay(idx as WeekdayIndex);
-                    setShowAddClass(true);
-                  }}
-                  className="cursor-pointer border-l border-line py-2 text-center font-mono text-[10px] font-bold text-ink-secondary hover:bg-teal-soft hover:text-teal-dark"
-                >
-                  {d}
-                </button>
-              ))}
-            </div>
-
-            {/* Time Grid Body (08:00..22:00 = 14 hours * 26px = 364px) */}
-            <div className="relative grid h-[364px] grid-cols-[44px_repeat(7,minmax(0,1fr))]">
-              {/* Hour labels */}
-              <div className="relative bg-canvas/60">
-                {GRID_HOURS.map((hr) => (
-                  <span
-                    key={hr}
-                    style={{ top: `${(hr - 8) * 26}px` }}
-                    className="absolute right-1.5 font-mono text-[9px] text-ink-subtle"
-                  >
-                    {String(hr).padStart(2, "0")}:00
-                  </span>
-                ))}
-              </div>
-
-              {/* 7 Day Columns */}
-              {DAY_LABELS.map((dayLbl, dayIdx) => {
-                const dayClasses = tt.classes.filter((c) => c.day === dayIdx);
-                return (
-                  <div
-                    key={dayLbl}
-                    onClick={() => {
-                      setNewClassDay(dayIdx as WeekdayIndex);
-                      setShowAddClass(true);
-                    }}
-                    className="relative cursor-pointer border-l border-line/70 hover:bg-canvas/50"
-                  >
-                    {GRID_HOURS.map((hr) => (
-                      <div
-                        key={hr}
-                        style={{ top: `${(hr - 8) * 26}px` }}
-                        className="pointer-events-none absolute inset-x-0 border-t border-muted"
-                      />
-                    ))}
-
-                    {dayClasses.map((cls) => {
-                      const startHr = Math.max(
-                        8,
-                        timeToMinutes(cls.start) / 60
-                      );
-                      const durHr = Math.max(
-                        0.75,
-                        durationHours(cls.start, cls.end)
-                      );
-                      const topPx = (startHr - 8) * 26 + 1;
-                      const heightPx = Math.min(362 - topPx, durHr * 26 - 2);
-                      const col =
-                        COURSE_COLORS[cls.color ?? pickCourseColor(cls.name)];
-                      return (
-                        <div
-                          key={cls.id}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setSheetItem({
-                              kind: "class",
-                              classId: cls.id,
-                              date: getTodayMY(),
-                              day: cls.day,
-                              name: cls.name,
-                              start: cls.start,
-                              end: cls.end,
-                              venue: cls.venue,
-                              color: cls.color,
-                            });
-                          }}
-                          title={`${cls.name} (${cls.start}–${cls.end}) · Tap to edit or recolor`}
-                          style={{
-                            top: `${topPx}px`,
-                            height: `${heightPx}px`,
-                            backgroundColor: col.bg,
-                            borderColor: col.dot,
-                            color: col.ink,
-                          }}
-                          className="pressable absolute inset-x-0.5 cursor-pointer overflow-hidden rounded-md border p-1 leading-tight"
-                        >
-                          <p className="truncate text-[9px] font-bold">
-                            {cls.name}
-                          </p>
-                          {heightPx >= 34 && (
-                            <p className="truncate font-mono text-[8px] opacity-80">
-                              {cls.start}
-                            </p>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        ) : tt.classes.length === 0 ? (
-          <p className="text-xs text-ink-secondary">
-            No weekly classes yet. Paste from your uni portal above or tap + Add
-            class.
-          </p>
-        ) : (
-          <ul className="space-y-2">
-            {[...tt.classes]
-              .sort((a, b) =>
-                a.day === b.day
-                  ? a.start.localeCompare(b.start)
-                  : a.day - b.day
-              )
-              .map((cls) => (
-                <li
-                  key={cls.id}
-                  className="flex items-center justify-between gap-3 rounded-xl border border-class-border bg-class-bg px-3.5 py-2.5"
-                >
-                  <div className="min-w-0">
-                    <p className="truncate text-xs font-bold text-ink">
-                      {cls.name}
-                    </p>
-                    <p className="font-mono text-[11px] text-class-ink">
-                      {DAY_LABELS[cls.day]} {cls.start}–{cls.end}
-                      {cls.venue ? ` · ${cls.venue}` : ""}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    aria-label={`Remove ${cls.name}`}
-                    onClick={() => handleDeleteClass(cls.id)}
-                    className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-ink-secondary hover:bg-surface hover:text-danger"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
-                </li>
-              ))}
-          </ul>
-        )}
-      </section>
-
       {/* Subject Colors Customizer Card */}
       {uniqueSubjects.length > 0 && (
         <section className="rounded-2xl border border-line bg-surface p-4 sm:p-5 space-y-3.5">
@@ -801,7 +784,7 @@ export default function TimetablePage() {
                     onChange={async (nextColor) => {
                       await updateClassSubjectColor(sub.name, nextColor);
                       toast.success(
-                        `${sub.code} set to ${COURSE_COLORS[nextColor].label}`
+                        `${sub.code} set to ${COURSE_COLORS[nextColor].label}`,
                       );
                     }}
                   />
@@ -932,10 +915,7 @@ export default function TimetablePage() {
             role="switch"
             aria-checked={tt.skipMalaysianHolidays}
             onClick={() =>
-              updateBoundary(
-                "skipMalaysianHolidays",
-                !tt.skipMalaysianHolidays
-              )
+              updateBoundary("skipMalaysianHolidays", !tt.skipMalaysianHolidays)
             }
             className={`relative h-6 w-11 shrink-0 cursor-pointer rounded-full transition-colors ${
               tt.skipMalaysianHolidays ? "bg-teal" : "bg-line-strong"
@@ -1036,7 +1016,7 @@ export default function TimetablePage() {
                   onClick={() =>
                     updateBoundary(
                       "busy",
-                      tt.busy.filter((x) => x.id !== b.id)
+                      tt.busy.filter((x) => x.id !== b.id),
                     )
                   }
                   className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-ink-subtle hover:text-danger"
@@ -1055,7 +1035,10 @@ export default function TimetablePage() {
         stored on the server.
       </p>
 
-      <ScheduleBottomSheet item={sheetItem} onClose={() => setSheetItem(null)} />
+      <ScheduleBottomSheet
+        item={sheetItem}
+        onClose={() => setSheetItem(null)}
+      />
     </div>
   );
 }

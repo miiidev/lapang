@@ -18,6 +18,12 @@ import {
   ScheduleBottomSheet,
   ScheduleSheetItem,
 } from "@/components/schedule-sheet";
+import {
+  EditModeBanner,
+  EditScheduleButton,
+  scheduleBlockStateClass,
+  useScheduleEditMode,
+} from "@/components/schedule/edit-mode";
 import { SlidingSegmented } from "@/components/sliding-segmented";
 import { CheckinSheet } from "@/components/ux/checkin-sheet";
 import { FirstRunTour } from "@/components/ux/first-run-tour";
@@ -78,6 +84,7 @@ export default function NowPage() {
   const [sheetItem, setSheetItem] = useState<ScheduleSheetItem | null>(null);
   const [quickPickOpen, setQuickPickOpen] = useState(false);
   const [checkinOpen, setCheckinOpen] = useState(false);
+  const { isEditing, toggleEditing } = useScheduleEditMode();
   const [dragState, setDragState] = useState<{
     kind: "class" | "session";
     id: string;
@@ -92,6 +99,14 @@ export default function NowPage() {
     stepId?: string;
     sessionId?: string;
   } | null>(null);
+
+  // Leaving edit mode (Done or Esc) mid-drag cancels the drag. Adjusting
+  // state during render (not in an effect) per React's recommended pattern.
+  const [prevIsEditing, setPrevIsEditing] = useState(isEditing);
+  if (prevIsEditing !== isEditing) {
+    setPrevIsEditing(isEditing);
+    if (!isEditing) setDragState(null);
+  }
 
   useEffect(() => {
     const id = window.setInterval(() => {
@@ -399,7 +414,8 @@ export default function NowPage() {
       sessionId?: string;
     }
   ) {
-    if (e.button !== 0) return;
+    // Locked unless the user explicitly entered edit mode.
+    if (!isEditing || e.button !== 0) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     setDragState({
       kind: info.kind,
@@ -445,6 +461,7 @@ export default function NowPage() {
     }
     const snap = dragState;
     setDragState(null);
+    if (!isEditing) return;
 
     if (!snap.moved || snap.deltaMin === 0) {
       if (!snap.moved) onTap();
@@ -720,7 +737,7 @@ export default function NowPage() {
 
       {/* Section Header + Sliding Timeline / List Toggle */}
       <section className="space-y-2.5">
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <h2 className="font-mono text-[11px] font-bold tracking-widest text-ink-secondary uppercase">
               TODAY&apos;S TIMELINE
@@ -731,16 +748,29 @@ export default function NowPage() {
             </span>
           </div>
 
-          <SlidingSegmented
-            size="sm"
-            value={scheduleMode}
-            onChange={setScheduleMode}
-            options={[
-              { value: "timeline", label: "Timeline" },
-              { value: "list", label: "List" },
-            ]}
-          />
+          <div className="flex items-center gap-1.5">
+            {scheduleMode === "timeline" && (
+              <EditScheduleButton
+                size="sm"
+                isEditing={isEditing}
+                onToggle={toggleEditing}
+              />
+            )}
+            <SlidingSegmented
+              size="sm"
+              value={scheduleMode}
+              onChange={setScheduleMode}
+              options={[
+                { value: "timeline", label: "Timeline" },
+                { value: "list", label: "List" },
+              ]}
+            />
+          </div>
         </div>
+
+        {isEditing && scheduleMode === "timeline" && (
+          <EditModeBanner message="Drag a block up or down to move it. Moving a class changes it for every week." />
+        )}
 
         {scheduleMode === "timeline" ? (
           <div className="overflow-hidden rounded-[14px] border border-line bg-surface">
@@ -796,11 +826,25 @@ export default function NowPage() {
                   const liveEnd = isDragging
                     ? minutesToTime(eMin + dragState.deltaMin)
                     : cls.end;
+                  const openClassSheet = () =>
+                    setSheetItem({
+                      kind: "class",
+                      classId: cls.id,
+                      date: today,
+                      name: cls.name,
+                      start: cls.start,
+                      end: cls.end,
+                      venue: cls.venue,
+                      color: cls.color,
+                    });
 
                   return (
                     <button
                       key={cls.id}
                       type="button"
+                      onClick={() => {
+                        if (!isEditing) openClassSheet();
+                      }}
                       onPointerDown={(e) =>
                         beginDrag(e, {
                           kind: "class",
@@ -811,35 +855,25 @@ export default function NowPage() {
                         })
                       }
                       onPointerMove={updateDrag}
-                      onPointerUp={(e) =>
-                        finishDrag(e, () =>
-                          setSheetItem({
-                            kind: "class",
-                            classId: cls.id,
-                            date: today,
-                            name: cls.name,
-                            start: cls.start,
-                            end: cls.end,
-                            venue: cls.venue,
-                            color: cls.color,
-                          })
-                        )
-                      }
+                      onPointerUp={(e) => finishDrag(e, openClassSheet)}
                       onPointerCancel={() => setDragState(null)}
                       style={{
                         top: `${top}px`,
                         height: `${height}px`,
                         backgroundColor: col.bg,
-                        borderColor: isDragging ? "var(--brand-teal)" : col.border,
+                        borderColor: isDragging
+                          ? "var(--brand-teal)"
+                          : isEditing
+                            ? col.dot
+                            : col.border,
                         transform: isDragging
                           ? `translateY(${dragDyPx}px) scale(1.015)`
                           : undefined,
                       }}
-                      className={`absolute inset-x-0 flex touch-none select-none items-start justify-between gap-2 overflow-hidden rounded-[10px] border px-3 py-2 text-left ${
+                      className={`absolute inset-x-0 flex items-start justify-between gap-2 overflow-hidden rounded-[10px] border px-3 py-2 text-left ${scheduleBlockStateClass(
+                        isEditing,
                         isDragging
-                          ? "z-20 cursor-grabbing ring-2 ring-teal"
-                          : "cursor-grab"
-                      }`}
+                      )}`}
                     >
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-1.5">
@@ -943,6 +977,9 @@ export default function NowPage() {
                     <button
                       key={item.session.id}
                       type="button"
+                      onClick={() => {
+                        if (!isEditing) openSessionSheet(item);
+                      }}
                       onPointerDown={(e) =>
                         beginDrag(e, {
                           kind: "session",
@@ -980,11 +1017,10 @@ export default function NowPage() {
                           ? `translateY(${dragDyPx}px) scale(1.015)`
                           : undefined,
                       }}
-                      className={`absolute inset-x-0 flex touch-none select-none items-start justify-between gap-2 overflow-hidden rounded-[10px] border px-3 py-2 text-left ${
+                      className={`absolute inset-x-0 flex items-start justify-between gap-2 overflow-hidden rounded-[10px] border px-3 py-2 text-left ${scheduleBlockStateClass(
+                        isEditing,
                         isDragging
-                          ? "z-20 cursor-grabbing ring-2 ring-teal"
-                          : "cursor-grab"
-                      }`}
+                      )}`}
                     >
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-1.5">

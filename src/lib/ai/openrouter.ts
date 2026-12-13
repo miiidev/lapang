@@ -3,6 +3,9 @@
  * Zero prompt/brief logging.
  */
 
+import { AiCallError, callChatJson, ChatContent } from "@/lib/ai/chatJson";
+import { resolveEndpoint } from "@/lib/ai/providers";
+
 interface RateBucket {
   day: string;
   count: number;
@@ -12,11 +15,11 @@ const ipBuckets = new Map<string, RateBucket>();
 
 export function checkAndRecordIpQuota(
   ipKey: string,
-  todayStr: string
+  todayStr: string,
 ): { allowed: boolean; remaining: number; limit: number } {
   const limit = Math.max(
     1,
-    Number(process.env.AI_DAILY_LIMIT_PER_IP ?? "25") || 25
+    Number(process.env.AI_DAILY_LIMIT_PER_IP ?? "25") || 25,
   );
   const existing = ipBuckets.get(ipKey);
 
@@ -33,36 +36,14 @@ export function checkAndRecordIpQuota(
   return { allowed: true, remaining: limit - existing.count, limit };
 }
 
+export { extractJsonObject } from "@/lib/ai/chatJson";
+
+export type OpenRouterMessageContent = ChatContent;
+
 /**
- * Tolerantly extracts the first valid JSON object from an LLM response (stripping markdown fences/prose).
+ * Lapang's own AI (server only): OpenRouter with the server key, trying the
+ * primary model then the fallback.
  */
-export function extractJsonObject(raw: string): unknown {
-  const trimmed = raw.trim();
-
-  // Strip ```json ... ``` fences if present
-  const fenceMatch = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
-  const candidate = fenceMatch ? fenceMatch[1].trim() : trimmed;
-
-  try {
-    return JSON.parse(candidate);
-  } catch {
-    // Fallback: locate outermost { ... }
-    const start = candidate.indexOf("{");
-    const end = candidate.lastIndexOf("}");
-    if (start !== -1 && end > start) {
-      return JSON.parse(candidate.slice(start, end + 1));
-    }
-    throw new Error("AI response did not contain valid JSON.");
-  }
-}
-
-export type OpenRouterMessageContent =
-  | string
-  | Array<
-      | { type: "text"; text: string }
-      | { type: "image_url"; image_url: { url: string } }
-    >;
-
 export async function callOpenRouterJson(params: {
   systemPrompt: string;
   userContent: OpenRouterMessageContent;
@@ -71,76 +52,42 @@ export async function callOpenRouterJson(params: {
   const apiKey = process.env.OPENROUTER_API_KEY;
   if (!apiKey) {
     throw new Error(
-      "OPENROUTER_API_KEY is not configured. Add it to .env.local to enable AI parsing."
+      "OPENROUTER_API_KEY is not configured. Add it to .env.local to enable AI parsing.",
     );
   }
 
   const baseUrl = (
     process.env.OPENROUTER_BASE_URL ?? "https://openrouter.ai/api/v1"
   ).replace(/\/+$/, "");
+  const { headers } = resolveEndpoint({ provider: "openrouter", apiKey });
 
   const primary =
     process.env.OPENROUTER_MODEL ?? "nvidia/nemotron-3.5-super-vl:free";
-  const fallback =
-    process.env.OPENROUTER_FALLBACK_MODEL ?? "openrouter/free";
-
+  const fallback = process.env.OPENROUTER_FALLBACK_MODEL ?? "openrouter/free";
   const models = primary === fallback ? [primary] : [primary, fallback];
-  const fetcher = params.fetchImpl ?? fetch;
 
-  let lastError: Error | null = null;
-
+  let lastError: unknown = null;
   for (const model of models) {
-    // Some :free endpoints reject `response_format: { type: "json_object" }` with 400;
-    // try JSON mode first, then fall back to plain prompt-enforced JSON extraction.
-    for (const useJsonMode of [true, false]) {
-      try {
-        const body: Record<string, unknown> = {
-          model,
-          temperature: 0.1,
-          messages: [
-            { role: "system", content: params.systemPrompt },
-            { role: "user", content: params.userContent },
-          ],
-        };
-        if (useJsonMode) {
-          body.response_format = { type: "json_object" };
-        }
-
-        const res = await fetcher(`${baseUrl}/chat/completions`, {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${apiKey}`,
-            "Content-Type": "application/json",
-            "HTTP-Referer": "https://lapang.app",
-            "X-Title": "Lapang",
-          },
-          body: JSON.stringify(body),
-        });
-
-        if (!res.ok) {
-          // Only retry without json_object if the provider rejected the parameter (400/422)
-          if (useJsonMode && (res.status === 400 || res.status === 422)) {
-            continue;
-          }
-          throw new Error(`OpenRouter HTTP ${res.status} on model ${model}`);
-        }
-
-        const payload = (await res.json()) as {
-          choices?: Array<{ message?: { content?: string } }>;
-        };
-        const content = payload.choices?.[0]?.message?.content;
-        if (!content) {
-          throw new Error(`Empty response from model ${model}`);
-        }
-
-        const parsed = extractJsonObject(content);
-        return { parsed, modelUsed: model };
-      } catch (err) {
-        lastError = err instanceof Error ? err : new Error("AI call failed");
-        break;
-      }
+    try {
+      const parsed = await callChatJson({
+        baseUrl,
+        headers,
+        model,
+        systemPrompt: params.systemPrompt,
+        userContent: params.userContent,
+        fetchImpl: params.fetchImpl,
+      });
+      return { parsed, modelUsed: model };
+    } catch (err) {
+      lastError = err;
     }
   }
 
-  throw lastError ?? new Error("All configured OpenRouter models failed.");
+  const detail =
+    lastError instanceof AiCallError
+      ? ` (${lastError.kind}${lastError.status ? ` ${lastError.status}` : ""})`
+      : "";
+  throw new Error(
+    `Lapang's AI couldn't read this right now${detail}. Try again, or build the plan manually.`,
+  );
 }

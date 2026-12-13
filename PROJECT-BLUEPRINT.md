@@ -14,7 +14,7 @@ Live: [lapang-mauve.vercel.app](https://lapang-mauve.vercel.app) · Design: Figm
 1. **Start immediately (Zero Login Wall):** Local-first storage lets students and portfolio visitors use the app in 1 second, including a 1-click **"Try sample semester"** mode. Optional **Google Sign-In + Cloud Firestore** sync migrates local data to the cloud on first sign-in. A 3-step **first-run tour** points out Up Next, Lapang gaps and Reshuffle.
 2. **Fast Timetable Import (`/timetable`):** Anchor weekly classes once via a unified drop/paste box (copy-paste table/HTML straight from a university portal, upload a timetable PDF or screenshot, import `.ics`, or draw on a weekly grid), plus study window, daily cap, mandatory breaks, preferred time, one-off busy blocks, and Malaysian public holidays.
 3. **Add an assignment brief (`/start`):** Paste brief text (200–12,000 chars), upload a text PDF / `.docx` (extracted 100% client-side), **share a file into Lapang** from another app (PWA `share_target`), or use the manual fallback. Briefs added offline are queued and read when the connection returns.
-4. **AI reads the brief (`POST /api/plan`):** OpenRouter extracts deliverables, due dates, rubric criteria + exact verified source quotes, format requirements, warnings, and step-by-step hour estimates as strict JSON. A staged progress view with skeleton previews shows what is happening.
+4. **AI reads the brief (`POST /api/plan`, or the user's own model directly from the browser):** The AI extracts deliverables, due dates, rubric criteria + exact verified source quotes, format requirements, warnings, and step-by-step hour estimates as strict JSON. A staged progress view with skeleton previews shows what is happening.
 5. **Review & confirm (`/review`):** Confirm extracted due dates (with configurable buffer days), edit/reorder steps, assign owners for group work, or merge a second brief into the same plan.
 6. **Deterministic scheduling (`src/lib/schedule/`):** Pure TypeScript schedules every step backward from each confirmed due date into the student's real free gaps (*lapang*), coordinated across all active plans so sessions never collide.
 7. **Execute daily (`/` Now, `/week` Week, `/focus` Focus, `/plans` Plans):** Tick sessions off, run the Focus timer anchored to the step's rubric quote (screen stays awake, chime + vibration, countdown in the tab title), pull future work into today's dashed *Lapang* gaps, hit **1-tap Reshuffle** with zero guilt when behind, export to `.ics`, or copy a WhatsApp progress summary.
@@ -28,7 +28,10 @@ Live: [lapang-mauve.vercel.app](https://lapang-mauve.vercel.app) · Design: Figm
 ## 2. Hard Rules & Non-Negotiables
 
 - **AI boundary:** The AI **only reads briefs/timetables and returns JSON**. It never writes any part of an assignment and never suggests topics, arguments, examples, or content. All scheduling is plain deterministic code.
-- **AI provider:** OpenRouter only (called server-side via Next.js Route Handlers with IP rate-limiting, `AI_DAILY_LIMIT_PER_IP`).
+- **AI provider:**
+  - **Lapang free AI (default):** OpenRouter, called server-side via Next.js Route Handlers with IP rate-limiting (`AI_DAILY_LIMIT_PER_IP`).
+  - **Bring your own model (optional):** the user's provider (OpenRouter, OpenAI, Gemini, Groq, Ollama, Custom), called **directly from the browser** with the user's key. Prompts and answer validation are shared (`briefPipeline.ts`, `timetablePipeline.ts`, `chatJson.ts`), so both paths read briefs the same way and keep the same AI boundary.
+  - A failing own model is **never** silently retried on Lapang's AI; the user chooses.
 - **Zero brief & timetable persistence on server:** Pasted text, portal HTML, uploaded PDFs/DOCX, and screenshots are **never stored** on the server and **never logged**. PDF and DOCX extraction happen exclusively in the browser.
   - The service worker **never caches `/api/*`**.
   - A **shared brief** lands in a short-lived Cache Storage handoff (`lapang-share`) that is deleted as soon as `/start` reads it, and cleared on every service-worker update.
@@ -37,9 +40,12 @@ Live: [lapang-mauve.vercel.app](https://lapang-mauve.vercel.app) · Design: Figm
 - **Local-First boundary:** UI components never read/write plan or timetable data in `localStorage` directly. All persistence flows through the async `StorageRepository` interface (`src/lib/storage/types.ts`) with `rev` / `updatedAt` optimistic concurrency metadata and versioned Zod schemas (`version: 1`).
   - `LocalStorageRepository` is the default.
   - `FirebaseStorageRepository` takes over after Google Sign-In (via `src/lib/auth/`).
-  - **Device preferences are the only exception:** theme, reminders, focus toggles and the tour flag live in `localStorage` under `lapang:v1:prefs`, validated by Zod in `src/lib/prefs.ts`.
+  - **Device settings are the only exception:**
+    - Theme, reminders, focus toggles and the tour flag live in `localStorage` under `lapang:v1:prefs`, validated by Zod in `src/lib/prefs.ts`.
+    - The user's own AI model (`lapang:v1:ai_model`, `src/lib/ai/userModel.ts`) lives in `localStorage`, or `sessionStorage` when "remember" is off.
 - **Strict key hygiene:**
   - `OPENROUTER_API_KEY` stays strictly server-only.
+  - A user's own API key stays on their device: it is never sent to Lapang's server, never synced to Firestore, never included in backups and never logged. Error messages never repeat it. Plain `http://` addresses are allowed only for `localhost`, so a key is never sent unencrypted over the network.
   - Only `NEXT_PUBLIC_FIREBASE_*` web-app identifiers may reach the browser; data access is enforced by owner-scoped `firestore.rules`.
 - **Localization & storage format:**
   - English UI (with Malay day-name parsing support in timetable importer).
@@ -127,7 +133,8 @@ src/
 │   │   ├── start/page.tsx                # Add brief: paste, PDF, .docx, shared file, offline queue, reading progress
 │   │   ├── review/page.tsx               # Review Brief (AI breakdown + fit preview)
 │   │   ├── timetable/page.tsx            # Timetable: fast 2-tier importer + grid + boundaries
-│   │   └── settings/page.tsx             # Sync, appearance, reminders, focus prefs, backup/restore, reset
+│   │   ├── settings/page.tsx             # Sync, AI model link, appearance, reminders, focus prefs, backup/restore, reset
+│   │   └── settings/ai/page.tsx          # Bring your own AI model (provider, key, model, test)
 │   └── api/
 │       ├── health/route.ts               # Liveness check
 │       ├── plan/route.ts                 # Stateless OpenRouter brief reader + IP rate limit
@@ -136,6 +143,8 @@ src/
 │   ├── providers/lapang-provider.tsx     # App state, repository switching (local ↔ Firebase), mutations
 │   ├── pwa/                              # ThemeController, ServiceWorkerRegister (production only)
 │   ├── settings/prefs-sections.tsx       # Appearance, Reminders, Focus settings sections
+│   ├── settings/ai-model-settings.tsx    # Own-model form (provider pills, key, model list, test, remove)
+│   ├── ai/ai-model-ui.tsx                # "Which model" chip, own-model error banner, settings link
 │   ├── ux/                               # Quick pick, check-in, tour, reading progress, focus panels,
 │   │                                     #   offline banner, reminder scheduler, sheet frame
 │   ├── schedule-sheet.tsx                # Session detail / move sheet
@@ -161,7 +170,12 @@ src/
     │   ├── quickPick.ts                  # "I have time" ranking, head starts, place-at-now
     │   └── missed.ts                     # Missed sessions for the check-in sheet
     ├── timetable/                        # Two-tier timetable importer (parseIcs, parseText, types)
-    ├── ai/                               # OpenRouter client, prompts, lenient Zod schemas, quote verifier
+    ├── ai/                               # Prompts, lenient Zod schemas, quote verifier, and:
+    │   ├── chatJson.ts                   #   shared OpenAI-compatible JSON call + plain-language errors
+    │   ├── openrouter.ts                 #   Lapang's server AI (OpenRouter + IP rate limit)
+    │   ├── providers.ts, userModel.ts    #   own-model presets and device-only settings
+    │   ├── runAi.ts                      #   browser entry: own model or Lapang's API routes
+    │   └── briefPipeline.ts, timetablePipeline.ts  # prompts + answer checks shared by both paths
     ├── storage/                          # Async persistence layer
     │   ├── types.ts                      # StorageRepository interface + rev/updatedAt envelope
     │   ├── localRepo.ts                  # LocalStorage implementation (default)
@@ -201,3 +215,4 @@ Keep `npm run lint`, `npm run test`, and `npm run build` green at every slice:
    - Focus polish: wake lock, vibrate, tab-title countdown, finish choices.
    - AI reading progress + offline queue, and the first-run tour. ✅
 8. **Slice 8 — Theming & Brand:** Light / Dark / System themes on shared Figma ↔ CSS tokens, the Fresh Mint palette with a charcoal dark mode, a lemon accent, the refreshed app icon, and 16:9 + 9:16 posters. ✅
+9. **Slice 9 — Bring Your Own Model:** Six providers called directly from the browser with the user's key, device-only settings, connection and image-support test, model list, a "which model" chip on Start, and an explicit fallback to Lapang's AI when the user's model fails. ✅
