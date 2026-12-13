@@ -8,6 +8,12 @@ import {
   ScheduleBottomSheet,
   ScheduleSheetItem,
 } from "@/components/schedule-sheet";
+import {
+  EditModeBanner,
+  EditScheduleButton,
+  scheduleBlockStateClass,
+  useScheduleEditMode,
+} from "@/components/schedule/edit-mode";
 import { SlidingSegmented } from "@/components/sliding-segmented";
 import { COURSE_COLORS, pickCourseColor } from "@/lib/courseColors";
 import {
@@ -43,6 +49,7 @@ export default function WeekPage() {
   const [spanMode, setSpanMode] = useState<"3d" | "7d">("3d");
   const [sheetItem, setSheetItem] = useState<ScheduleSheetItem | null>(null);
   const gridRef = useRef<HTMLDivElement | null>(null);
+  const { isEditing, toggleEditing } = useScheduleEditMode();
   const [dragState, setDragState] = useState<{
     kind: "class" | "session";
     id: string;
@@ -63,6 +70,14 @@ export default function WeekPage() {
     stepId?: string;
     sessionId?: string;
   } | null>(null);
+
+  // Leaving edit mode (Done or Esc) mid-drag cancels the drag. Adjusting
+  // state during render (not in an effect) per React's recommended pattern.
+  const [prevIsEditing, setPrevIsEditing] = useState(isEditing);
+  if (prevIsEditing !== isEditing) {
+    setPrevIsEditing(isEditing);
+    if (!isEditing) setDragState(null);
+  }
 
   const tt = timetableEnv?.data ?? DEFAULT_TIMETABLE_DATA;
 
@@ -153,7 +168,8 @@ export default function WeekPage() {
       sessionId?: string;
     }
   ) {
-    if (e.button !== 0) return;
+    // Locked unless the user explicitly entered edit mode.
+    if (!isEditing || e.button !== 0) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     const gridW = gridRef.current?.getBoundingClientRect().width ?? 340;
     const colWidth = Math.max(40, (gridW - 46) / visibleDates.length);
@@ -226,6 +242,7 @@ export default function WeekPage() {
     }
     const snap = dragState;
     setDragState(null);
+    if (!isEditing) return;
 
     if (!snap.moved || (snap.deltaCols === 0 && snap.deltaMin === 0)) {
       if (!snap.moved) onTap();
@@ -327,15 +344,26 @@ export default function WeekPage() {
           </div>
         </div>
 
-        <SlidingSegmented
-          value={spanMode}
-          onChange={setSpanMode}
-          options={[
-            { value: "3d", label: "3D" },
-            { value: "7d", label: "7D" },
-          ]}
-        />
+        <div className="flex items-center gap-1.5">
+          <EditScheduleButton
+            size="sm"
+            isEditing={isEditing}
+            onToggle={toggleEditing}
+          />
+          <SlidingSegmented
+            value={spanMode}
+            onChange={setSpanMode}
+            options={[
+              { value: "3d", label: "3D" },
+              { value: "7d", label: "7D" },
+            ]}
+          />
+        </div>
       </div>
+
+      {isEditing && (
+        <EditModeBanner message="Drag blocks across days or times. Moving a class changes it for every week." />
+      )}
 
       {/* 7-Day Selector Strip */}
       <div className="grid grid-cols-7 gap-1.5">
@@ -517,10 +545,25 @@ export default function WeekPage() {
                       )
                     : cls.start;
 
+                  const openClassSheet = () =>
+                    setSheetItem({
+                      kind: "class",
+                      classId: cls.id,
+                      date: colDate,
+                      name: cls.name,
+                      start: cls.start,
+                      end: cls.end,
+                      venue: cls.venue,
+                      color: cls.color,
+                    });
+
                   return (
                     <button
                       key={cls.id}
                       type="button"
+                      onClick={() => {
+                        if (!isEditing) openClassSheet();
+                      }}
                       onPointerDown={(e) =>
                         beginWeekDrag(e, {
                           kind: "class",
@@ -534,35 +577,25 @@ export default function WeekPage() {
                         })
                       }
                       onPointerMove={updateWeekDrag}
-                      onPointerUp={(e) =>
-                        finishWeekDrag(e, () =>
-                          setSheetItem({
-                            kind: "class",
-                            classId: cls.id,
-                            date: colDate,
-                            name: cls.name,
-                            start: cls.start,
-                            end: cls.end,
-                            venue: cls.venue,
-                            color: cls.color,
-                          })
-                        )
-                      }
+                      onPointerUp={(e) => finishWeekDrag(e, openClassSheet)}
                       onPointerCancel={() => setDragState(null)}
                       style={{
                         top: `${top}px`,
                         height: `${height}px`,
                         backgroundColor: col.bg,
-                        borderColor: isDragging ? "var(--brand-teal)" : col.border,
+                        borderColor: isDragging
+                          ? "var(--brand-teal)"
+                          : isEditing
+                            ? col.dot
+                            : col.border,
                         transform: isDragging
                           ? `translate(${dxPx}px, ${dyPx}px) scale(1.03)`
                           : undefined,
                       }}
-                      className={`absolute inset-x-1 touch-none select-none overflow-hidden rounded-lg border px-1.5 py-1 text-left ${
+                      className={`absolute inset-x-1 overflow-hidden rounded-lg border px-1.5 py-1 text-left ${scheduleBlockStateClass(
+                        isEditing,
                         isDragging
-                          ? "z-30 cursor-grabbing ring-2 ring-teal"
-                          : "cursor-grab"
-                      }`}
+                      )}`}
                     >
                       <div className="flex items-center gap-1">
                         <span
@@ -669,6 +702,9 @@ export default function WeekPage() {
                     <button
                       key={sess.sessionId}
                       type="button"
+                      onClick={() => {
+                        if (!isEditing) setSheetItem({ kind: "session", ...sess });
+                      }}
                       onPointerDown={(e) =>
                         beginWeekDrag(e, {
                           kind: "session",
@@ -707,11 +743,10 @@ export default function WeekPage() {
                           ? `translate(${dxPx}px, ${dyPx}px) scale(1.03)`
                           : undefined,
                       }}
-                      className={`absolute inset-x-1 touch-none select-none overflow-hidden rounded-lg border px-1.5 py-1 text-left ${
+                      className={`absolute inset-x-1 overflow-hidden rounded-lg border px-1.5 py-1 text-left ${scheduleBlockStateClass(
+                        isEditing,
                         isDragging
-                          ? "z-30 cursor-grabbing ring-2 ring-teal"
-                          : "cursor-grab"
-                      }`}
+                      )}`}
                     >
                       <p
                         className={`truncate text-[10px] font-bold ${
