@@ -1076,7 +1076,7 @@ export default function NowPage() {
               {showNowLine && (
                 <div
                   style={{ top: `${nowY}px` }}
-                  className="pointer-events-none absolute inset-x-0 z-10 flex items-center"
+                  className="pointer-events-none absolute right-2 left-0 z-10 flex items-center"
                 >
                   <span className="ml-1.5 rounded bg-teal px-1.5 py-0.5 font-mono text-[9px] leading-none font-bold text-on-brand">
                     {now}

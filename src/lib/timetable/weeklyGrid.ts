@@ -1,4 +1,4 @@
-import type { WeekdayIndex } from "@/lib/dates";
+import { addDays, getWeekdayIndex, type WeekdayIndex } from "@/lib/dates";
 import { timeToMinutes } from "@/lib/schedule/time";
 import type { ClassBlock } from "@/lib/schedule/types";
 
@@ -143,4 +143,10 @@ export function computeDragTarget(params: {
   const deltaMin = Math.max(minDelta, Math.min(maxDelta, rawMin));
   // Normalise -0 (from rounding small upward drags) so "no change" is always 0.
   return { dayPos, deltaMin: deltaMin === 0 ? 0 : deltaMin };
+}
+
+/** Date of the class's next occurrence: today if it's on today's weekday. */
+export function nextClassDate(today: string, day: WeekdayIndex): string {
+  const offset = (day - getWeekdayIndex(today) + 7) % 7;
+  return addDays(today, offset);
 }

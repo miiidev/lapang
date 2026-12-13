@@ -239,9 +239,9 @@ export default function SettingsPage() {
       {/* Desktop & Mobile Standalone PWA Install Card */}
       <section className="rounded-2xl border border-line bg-surface p-4 space-y-3">
         <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <MonitorSmartphone className="h-4 w-4 text-teal-dark" />
-            <div>
+          <div className="flex min-w-0 items-start gap-2.5">
+            <MonitorSmartphone className="mt-0.5 h-4 w-4 shrink-0 text-teal-dark" />
+            <div className="min-w-0">
               <p className="text-sm font-bold text-ink">
                 Install Lapang as an App
               </p>

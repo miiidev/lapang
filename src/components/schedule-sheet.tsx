@@ -303,7 +303,8 @@ export function ScheduleBottomSheet({
     const { classId, date, name } = item;
     onClose();
     await cancelClassForDate(classId, date);
-    toast.success(`Cancelled "${name}" today · Freed ${dur}h lapang`, {
+    const when = date === today ? "today" : `on ${formatDisplayDate(date)}`;
+    toast.success(`Cancelled "${name}" ${when} · Freed ${dur}h lapang`, {
       action: {
         label: "Undo",
         onClick: () => {
@@ -696,7 +697,10 @@ export function ScheduleBottomSheet({
                     className="pressable inline-flex min-h-[46px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-teal bg-teal-soft px-4 py-3 text-xs font-bold text-teal-dark hover:bg-teal hover:text-on-brand"
                   >
                     <CalendarOff className="h-4 w-4" />
-                    Class cancelled today → Free{" "}
+                    {item.date === today
+                      ? "Class cancelled today"
+                      : `Cancel on ${formatDisplayDate(item.date)}`}{" "}
+                    → Free{" "}
                     {Math.round(durationHours(item.start, item.end) * 10) / 10}h
                     lapang
                   </button>

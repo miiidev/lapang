@@ -289,14 +289,14 @@ function ScrollHints({
       {canLeft && (
         <div
           aria-hidden
-          className="pointer-events-none absolute bottom-0 z-10 w-2.5 bg-gradient-to-r from-canvas to-transparent"
+          className="pointer-events-none absolute bottom-0 z-10 w-2.5 bg-gradient-to-r from-surface to-transparent"
           style={{ left: GUTTER_PX, top: bodyTop }}
         />
       )}
       {canRight && (
         <div
           aria-hidden
-          className="pointer-events-none absolute top-0 right-0 bottom-0 z-10 w-10 bg-gradient-to-l from-canvas to-transparent"
+          className="pointer-events-none absolute top-0 right-0 bottom-0 z-10 w-10 bg-gradient-to-l from-surface to-transparent"
         />
       )}
       {canLeft && (

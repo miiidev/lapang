@@ -38,6 +38,15 @@ const SHORT_WD = ["M", "T", "W", "T", "F", "S", "S"] as const;
 const GRID_HOURS = [8, 10, 12, 14, 16, 18, 20, 22] as const;
 const PX_PER_HOUR = 34;
 
+/** "7–13 Dec", or "28 Dec – 3 Jan" across months. Keeps the title on one line. */
+function formatWeekRange(start: string, end: string): string {
+  const [, startDay, startMonth] = formatDisplayDate(start).split(" ");
+  const [, endDay, endMonth] = formatDisplayDate(end).split(" ");
+  return startMonth === endMonth
+    ? `${startDay}–${endDay} ${endMonth}`
+    : `${startDay} ${startMonth} – ${endDay} ${endMonth}`;
+}
+
 export default function WeekPage() {
   const { timetableEnv, plans, isReady, moveStudySession, moveFixedClass } =
     useLapang();
@@ -329,9 +338,8 @@ export default function WeekPage() {
             >
               <ChevronLeft className="h-4 w-4" />
             </button>
-            <h1 className="text-xl font-extrabold tracking-[-0.02em] text-ink">
-              {formatDisplayDate(weekDates[0]).split(" ").slice(1).join(" ")} –{" "}
-              {formatDisplayDate(weekDates[6]).split(" ").slice(1).join(" ")}
+            <h1 className="text-xl font-extrabold tracking-[-0.02em] whitespace-nowrap text-ink">
+              {formatWeekRange(weekDates[0], weekDates[6])}
             </h1>
             <button
               type="button"
@@ -769,7 +777,7 @@ export default function WeekPage() {
                 {colDate === today && showNowLine && (
                   <div
                     style={{ top: `${nowTopPx}px` }}
-                    className="pointer-events-none absolute inset-x-0 z-10 flex items-center"
+                    className="pointer-events-none absolute right-1 left-0 z-10 flex items-center"
                   >
                     <span className="-ml-1 h-2 w-2 rounded-full bg-teal" />
                     <span className="h-[2px] flex-1 bg-teal" />

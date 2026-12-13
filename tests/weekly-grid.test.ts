@@ -6,6 +6,7 @@ import {
   findLapangGaps,
   gridHourRange,
   initialScrollIndex,
+  nextClassDate,
   splitCourseLabel,
   visibleGridDays,
 } from "@/lib/timetable/weeklyGrid";
@@ -153,5 +154,17 @@ describe("computeDragTarget", () => {
     expect(t).toEqual({ dayPos: 0, deltaMin: -120 });
     const t2 = computeDragTarget({ ...base, dx: 900, dy: 2000 });
     expect(t2).toEqual({ dayPos: 4, deltaMin: 360 });
+  });
+});
+
+describe("nextClassDate", () => {
+  // 2026-12-13 is a Sunday (weekday index 6).
+  it("returns today when the class is on today's weekday", () => {
+    expect(nextClassDate("2026-12-13", 6)).toBe("2026-12-13");
+  });
+
+  it("returns the next upcoming date for another weekday", () => {
+    expect(nextClassDate("2026-12-13", 0)).toBe("2026-12-14");
+    expect(nextClassDate("2026-12-14", 6)).toBe("2026-12-20");
   });
 });

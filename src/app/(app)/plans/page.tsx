@@ -311,12 +311,16 @@ export default function PlansPage() {
                                     key={sess.id}
                                     className="flex items-center justify-between gap-2 rounded-lg border border-line bg-surface px-2.5 py-1.5"
                                   >
-                                    <span className="font-mono text-[11px] text-ink-secondary">
-                                      {formatDisplayDate(sess.date)} ·{" "}
-                                      {formatDisplayTime(sess.start)} –{" "}
-                                      {formatDisplayTime(sess.end)}
+                                    <span className="min-w-0 font-mono text-[11px] leading-snug text-ink-secondary">
+                                      <span className="block">
+                                        {formatDisplayDate(sess.date)}
+                                      </span>
+                                      <span className="block whitespace-nowrap">
+                                        {formatDisplayTime(sess.start)} –{" "}
+                                        {formatDisplayTime(sess.end)}
+                                      </span>
                                     </span>
-                                    <div className="flex items-center gap-1.5">
+                                    <div className="flex shrink-0 items-center gap-1.5">
                                       {!sess.done && (
                                         <Link
                                           href={`/focus?planId=${encodeURIComponent(plan.id)}&stepId=${encodeURIComponent(step.id)}&sessionId=${encodeURIComponent(sess.id)}`}

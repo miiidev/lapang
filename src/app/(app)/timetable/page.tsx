@@ -30,6 +30,7 @@ import {
 } from "@/components/schedule/edit-mode";
 import { SlidingSegmented } from "@/components/sliding-segmented";
 import { WeeklyClassGrid } from "@/components/timetable/weekly-class-grid";
+import { nextClassDate } from "@/lib/timetable/weeklyGrid";
 import {
   COURSE_COLORS,
   CourseColorKey,
@@ -319,7 +320,9 @@ export default function TimetablePage() {
     setSheetItem({
       kind: "class",
       classId: cls.id,
-      date: getTodayMY(),
+      // The sheet's "cancelled today" action acts on this date, so it must be
+      // the class's own next occurrence, not simply today.
+      date: nextClassDate(getTodayMY(), cls.day),
       day: cls.day,
       name: cls.name,
       start: cls.start,
