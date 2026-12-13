@@ -19,6 +19,7 @@ import {
   FocusSection,
   RemindersSection,
 } from "@/components/settings/prefs-sections";
+import { AiModelSettingsLink } from "@/components/ai/ai-model-ui";
 import { getTodayMY } from "@/lib/dates";
 import {
   exportBackup,
@@ -81,14 +82,14 @@ export default function SettingsPage() {
       const migrated = await signInWithGoogle();
       if (migrated.migratedPlans > 0 || migrated.migratedTimetable) {
         toast.success(
-          `Signed in & synced ${migrated.migratedPlans} local plan(s) to Cloud Firestore`
+          `Signed in & synced ${migrated.migratedPlans} local plan(s) to Cloud Firestore`,
         );
       } else {
         toast.success("Signed in — Cloud Firestore sync is active");
       }
     } catch (err) {
       toast.error(
-        err instanceof Error ? err.message : "Could not sign in with Google"
+        err instanceof Error ? err.message : "Could not sign in with Google",
       );
     }
   }
@@ -105,7 +106,7 @@ export default function SettingsPage() {
   async function handleInstallPwa() {
     if (!installPrompt) {
       toast.info(
-        "Use your browser's 'Install Lapang' icon in the address bar, or 'Share → Add to Home Screen' on iOS."
+        "Use your browser's 'Install Lapang' icon in the address bar, or 'Share → Add to Home Screen' on iOS.",
       );
       return;
     }
@@ -144,7 +145,7 @@ export default function SettingsPage() {
       const res = await importBackup(repo, raw);
       await refresh();
       toast.success(
-        `Restored ${res.restoredPlans} plan(s)${res.hasTimetable ? " + timetable" : ""}`
+        `Restored ${res.restoredPlans} plan(s)${res.hasTimetable ? " + timetable" : ""}`,
       );
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Invalid backup file");
@@ -191,7 +192,9 @@ export default function SettingsPage() {
             <p className="text-xs leading-relaxed text-ink-secondary">
               Signed in as{" "}
               <strong className="text-ink">
-                {session.user.displayName ?? session.user.email ?? "Google User"}
+                {session.user.displayName ??
+                  session.user.email ??
+                  "Google User"}
               </strong>
               {session.user.email ? ` (${session.user.email})` : ""}. Your{" "}
               {timetableEnv?.data.classes.length ?? 0} classes and{" "}
@@ -281,6 +284,7 @@ export default function SettingsPage() {
         </div>
       </section>
 
+      <AiModelSettingsLink />
       <AppearanceSection />
       <RemindersSection />
       <FocusSection />

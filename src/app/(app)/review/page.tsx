@@ -16,6 +16,11 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { useLapang } from "@/components/providers/lapang-provider";
+import { AiCallError, describeAiError } from "@/lib/ai/chatJson";
+import { BRIEF_MIN_CHARS } from "@/lib/ai/briefPipeline";
+import { providerName } from "@/lib/ai/providers";
+import { readBriefWithAi } from "@/lib/ai/runAi";
+import { useUserAiConfig } from "@/lib/hooks/use-user-ai";
 import {
   buildBlankManualDraft,
   mergeSecondBriefIntoDraft,
@@ -50,6 +55,7 @@ export default function ReviewBriefPage() {
   const [showMergeBox, setShowMergeBox] = useState(false);
   const [secondBrief, setSecondBrief] = useState("");
   const [isMerging, setIsMerging] = useState(false);
+  const aiConfig = useUserAiConfig();
   const [isSaving, setIsSaving] = useState(false);
 
   useEffect(() => {
@@ -65,9 +71,12 @@ export default function ReviewBriefPage() {
             : "",
         ].filter(Boolean);
         const matchedClass = timetableEnv.data.classes.find(
-          (c) => c.color && targetCodes.includes(extractCourseCode(c.name))
+          (c) => c.color && targetCodes.includes(extractCourseCode(c.name)),
         );
-        if (matchedClass?.color && matchedClass.color !== baseDraft.data.color) {
+        if (
+          matchedClass?.color &&
+          matchedClass.color !== baseDraft.data.color
+        ) {
           setDraft({
             ...baseDraft,
             data: { ...baseDraft.data, color: matchedClass.color },
@@ -107,10 +116,10 @@ export default function ReviewBriefPage() {
   const primaryDel = draft.data.deliverables[0];
   const totalEstHours =
     Math.round(
-      draft.data.steps.reduce((acc, s) => acc + s.est_hours, 0) * 100
+      draft.data.steps.reduce((acc, s) => acc + s.est_hours, 0) * 100,
     ) / 100;
   const verifiedQuotesCount = draft.data.rubric.filter(
-    (r) => !r.quote_unverified
+    (r) => !r.quote_unverified,
   ).length;
 
   function handleStepPatch(stepId: string, patch: Partial<PlanStep>) {
@@ -120,7 +129,7 @@ export default function ReviewBriefPage() {
       data: {
         ...draft.data,
         steps: draft.data.steps.map((s) =>
-          s.id === stepId ? { ...s, ...patch } : s
+          s.id === stepId ? { ...s, ...patch } : s,
         ),
       },
     });
@@ -183,33 +192,42 @@ export default function ReviewBriefPage() {
     });
   }
 
-  async function handleMergeSecondBrief() {
+  async function handleMergeSecondBrief(useLapang = false) {
     if (!draft) return;
     const trimmed = secondBrief.trim();
-    if (trimmed.length < 200) {
+    if (trimmed.length < BRIEF_MIN_CHARS) {
       toast.error("Paste at least 200 characters for the second brief.");
       return;
     }
     setIsMerging(true);
     try {
-      const res = await fetch("/api/plan", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ brief: trimmed, today }),
+      const { draft: second } = await readBriefWithAi({
+        brief: trimmed,
+        today,
+        config: aiConfig,
+        useLapang,
       });
-      const payload = await res.json();
-      if (!res.ok) {
-        throw new Error(payload.error ?? "Could not parse second brief.");
-      }
-      const merged = mergeSecondBriefIntoDraft(
-        draft,
-        payload.draft as PlanReviewDraft
-      );
-      updateDraft(merged);
+      updateDraft(mergeSecondBriefIntoDraft(draft, second));
       setSecondBrief("");
       setShowMergeBox(false);
       toast.success("Merged second brief into plan");
     } catch (err) {
+      if (err instanceof AiCallError) {
+        toast.error(
+          describeAiError(
+            err,
+            providerName(aiConfig.provider),
+            aiConfig.provider,
+          ),
+          {
+            action: {
+              label: "Use Lapang AI",
+              onClick: () => void handleMergeSecondBrief(true),
+            },
+          },
+        );
+        return;
+      }
       toast.error(err instanceof Error ? err.message : "Merge failed");
     } finally {
       setIsMerging(false);
@@ -219,7 +237,9 @@ export default function ReviewBriefPage() {
   async function handleSlotIntoSchedule() {
     if (!draft || !fit) return;
     if (!primaryDel?.due_date || !primaryDel.date_confirmed) {
-      toast.error("Confirm the due date first so Lapang can schedule backward.");
+      toast.error(
+        "Confirm the due date first so Lapang can schedule backward.",
+      );
       return;
     }
 
@@ -237,7 +257,7 @@ export default function ReviewBriefPage() {
           data: fit.scheduledPlanData,
         });
         toast.success(
-          `Slotted ${fit.gapCount} study session(s) into your free gaps`
+          `Slotted ${fit.gapCount} study session(s) into your free gaps`,
         );
       }
       clearReviewDraftSession();
@@ -399,7 +419,7 @@ export default function ReviewBriefPage() {
                             date_confirmed: !d.date_confirmed,
                             due_date_assumed: false,
                           }
-                        : d
+                        : d,
                     ),
                   },
                 });
@@ -432,7 +452,7 @@ export default function ReviewBriefPage() {
                             due_date: e.target.value || null,
                             date_confirmed: Boolean(e.target.value),
                           }
-                        : d
+                        : d,
                     ),
                   },
                 })
@@ -448,7 +468,7 @@ export default function ReviewBriefPage() {
                   data: {
                     ...draft.data,
                     deliverables: draft.data.deliverables.map((d, i) =>
-                      i === 0 ? { ...d, due_time: e.target.value } : d
+                      i === 0 ? { ...d, due_time: e.target.value } : d,
                     ),
                   },
                 })
@@ -576,7 +596,7 @@ export default function ReviewBriefPage() {
               <button
                 type="button"
                 disabled={isMerging}
-                onClick={handleMergeSecondBrief}
+                onClick={() => void handleMergeSecondBrief()}
                 className="min-h-[34px] cursor-pointer rounded-lg bg-teal px-3.5 text-xs font-bold text-on-brand disabled:opacity-50"
               >
                 {isMerging ? "Merging..." : "Extract & merge"}

@@ -17,8 +17,13 @@ import {
   buildBlankManualDraft,
   buildOfflineSampleDraft,
   buildSampleBriefText,
-  PlanReviewDraft,
 } from "@/lib/ai/toPlanData";
+import { AiCallError, describeAiError } from "@/lib/ai/chatJson";
+import { BRIEF_MAX_CHARS, BRIEF_MIN_CHARS } from "@/lib/ai/briefPipeline";
+import { providerName } from "@/lib/ai/providers";
+import { readBriefWithAi } from "@/lib/ai/runAi";
+import { useUserAiConfig } from "@/lib/hooks/use-user-ai";
+import { AiModelChip, OwnModelErrorBanner } from "@/components/ai/ai-model-ui";
 import { getTodayMY } from "@/lib/dates";
 import {
   extractDocxTextClient,
@@ -47,6 +52,8 @@ export default function StartBriefPage() {
   const router = useRouter();
   const [brief, setBrief] = useState("");
   const [isReading, setIsReading] = useState(false);
+  const [ownModelError, setOwnModelError] = useState<string | null>(null);
+  const aiConfig = useUserAiConfig();
   const [isExtractingFile, setIsExtractingFile] = useState(false);
   const [isDragOver, setIsDragOver] = useState(false);
   const [scannedWarning, setScannedWarning] = useState<string | null>(null);
@@ -130,46 +137,52 @@ export default function StartBriefPage() {
     if (file) await processUploadedFile(file);
   }
 
-  async function handleReadBrief() {
+  async function handleReadBrief(useLapang = false) {
     const trimmed = brief.trim();
     if (!navigator.onLine) {
       setQueuedOffline(true);
       toast.info("Saved here — we'll read it as soon as you're back online.");
       return;
     }
-    if (trimmed.length < 200) {
+    if (trimmed.length < BRIEF_MIN_CHARS) {
       toast.error("Paste at least 200 characters (or load the sample brief).");
       return;
     }
-    if (trimmed.length > 12_000) {
+    if (trimmed.length > BRIEF_MAX_CHARS) {
       toast.error("Brief exceeds 12,000 characters. Trim extra appendices.");
       return;
     }
 
+    setOwnModelError(null);
     setIsReading(true);
+    const today = getTodayMY();
     try {
-      const today = getTodayMY();
-      const res = await fetch("/api/plan", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ brief: trimmed, today }),
+      const { draft } = await readBriefWithAi({
+        brief: trimmed,
+        today,
+        config: aiConfig,
+        useLapang,
       });
-
-      const payload = await res.json();
-      if (!res.ok) {
-        if (isSampleMatch) {
-          const sampleDraft = buildOfflineSampleDraft(today);
-          saveReviewDraftSession(sampleDraft);
-          toast.info("Using built-in sample brief breakdown (no API key set)");
-          router.push("/review");
-          return;
-        }
-        throw new Error(payload.error ?? "AI brief reader failed.");
-      }
-
-      saveReviewDraftSession(payload.draft as PlanReviewDraft);
+      saveReviewDraftSession(draft);
       router.push("/review");
     } catch (err) {
+      if (err instanceof AiCallError) {
+        // The user's own model failed: let them choose, never retry elsewhere silently.
+        setOwnModelError(
+          describeAiError(
+            err,
+            providerName(aiConfig.provider),
+            aiConfig.provider,
+          ),
+        );
+        return;
+      }
+      if (isSampleMatch) {
+        saveReviewDraftSession(buildOfflineSampleDraft(today));
+        toast.info("Using built-in sample brief breakdown (no API key set)");
+        router.push("/review");
+        return;
+      }
       toast.error(err instanceof Error ? err.message : "Could not read brief");
     } finally {
       setIsReading(false);
@@ -402,16 +415,26 @@ export default function StartBriefPage() {
             {/* Live AI Reading Progress + review skeleton */}
             {isReading && <BriefReadingProgress sourceLabel={sourceLabel} />}
 
+            {ownModelError && !isReading && (
+              <OwnModelErrorBanner
+                message={ownModelError}
+                busy={isReading}
+                onUseLapang={() => void handleReadBrief(true)}
+              />
+            )}
+
+            <AiModelChip />
+
             <div className="flex flex-col gap-2.5 sm:flex-row">
               <button
                 type="button"
                 disabled={
                   isReading ||
                   queuedOffline ||
-                  charCount < 200 ||
-                  charCount > 12_000
+                  charCount < BRIEF_MIN_CHARS ||
+                  charCount > BRIEF_MAX_CHARS
                 }
-                onClick={handleReadBrief}
+                onClick={() => void handleReadBrief()}
                 className="pressable inline-flex min-h-[46px] flex-1 cursor-pointer items-center justify-center rounded-xl bg-teal px-5 py-3 text-sm font-bold text-on-brand hover:bg-teal-hover disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {isReading
