@@ -45,7 +45,8 @@ function isReminder(x: unknown): x is PlannedReminder {
     typeof r.title === "string" &&
     typeof r.body === "string" &&
     typeof r.url === "string" &&
-    r.url.startsWith("/")
+    r.url.startsWith("/") &&
+    !r.url.startsWith("//")
   );
 }
 

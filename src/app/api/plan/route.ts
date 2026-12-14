@@ -1,6 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { callOpenRouterJson, checkAndRecordIpQuota } from "@/lib/ai/openrouter";
+import {
+  callOpenRouterJson,
+  checkAndRecordIpQuota,
+  getClientIp,
+  isSameOriginRequest,
+} from "@/lib/ai/openrouter";
 import {
   BRIEF_MAX_CHARS,
   BRIEF_MIN_CHARS,
@@ -30,9 +35,15 @@ const PlanRequestSchema = z.object({
 });
 
 export async function POST(req: NextRequest) {
+  if (!isSameOriginRequest(req)) {
+    return NextResponse.json(
+      { error: "Cross-origin requests are not allowed." },
+      { status: 403 },
+    );
+  }
+
   const today = getTodayMY();
-  const ip =
-    req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "local";
+  const ip = getClientIp(req);
   const quota = checkAndRecordIpQuota(ip, today);
   if (!quota.allowed) {
     return NextResponse.json(
@@ -70,14 +81,10 @@ export async function POST(req: NextRequest) {
     // Brief text is never persisted or logged; immediately return structured draft
     return NextResponse.json({ draft });
   } catch (err) {
-    return NextResponse.json(
-      {
-        error:
-          err instanceof Error
-            ? err.message
-            : "AI brief extraction failed. Try manual plan creation.",
-      },
-      { status: 502 },
-    );
+    const safeMsg =
+      err instanceof Error && err.message.startsWith("Lapang's AI")
+        ? err.message
+        : "AI brief extraction failed. Try manual plan creation.";
+    return NextResponse.json({ error: safeMsg }, { status: 502 });
   }
 }

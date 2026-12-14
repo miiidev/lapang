@@ -68,7 +68,7 @@ See `.env.example`. All are optional for local exploration.
 
 - `npm run dev`: Start the development server
 - `npm run lint`: Run ESLint
-- `npm run test`: Run the Vitest unit test suites (37 tests)
+- `npm run test`: Run the Vitest unit test suites (79 tests)
 - `npm run build`: Run a production Next.js build
 - `npm start`: Serve the production build (enables the service worker)
 
@@ -79,6 +79,7 @@ Lapang deploys to **Vercel** from `main`. Every push to `main` triggers a produc
 - In the Vercel project settings, **Framework Preset must be `Next.js`** with no Output Directory override. Otherwise only `public/` is served and every route returns 404.
 - Set the environment variables above in *Project → Settings → Environment Variables*.
 - Each build stamps `NEXT_PUBLIC_BUILD_ID`, and the service worker is registered as `/sw.js?v=<build>`, so installed apps pick up a fresh offline cache on every deploy.
+- **Security & Firestore rules:** `next.config.ts` serves a strict CSP (no `unsafe-eval`), HSTS, `X-Frame-Options: DENY`, and `Permissions-Policy`, and `/api/*` routes enforce same-origin checks and trusted edge IP rate limiting. When `firestore.rules` changes, republish it in *Firebase Console → Firestore Database → Rules* (enforces owner-only access, field allowlists, type checks, and monotonic `rev` updates).
 
 ## Known Limitations
 

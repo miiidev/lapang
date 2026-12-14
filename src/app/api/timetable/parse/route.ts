@@ -1,6 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { callOpenRouterJson, checkAndRecordIpQuota } from "@/lib/ai/openrouter";
+import {
+  callOpenRouterJson,
+  checkAndRecordIpQuota,
+  getClientIp,
+  isSameOriginRequest,
+} from "@/lib/ai/openrouter";
 import {
   buildTimetableUserContent,
   TIMETABLE_IMAGE_MAX,
@@ -28,8 +33,14 @@ const RequestSchema = z
   });
 
 export async function POST(req: NextRequest) {
-  const ip =
-    req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "local";
+  if (!isSameOriginRequest(req)) {
+    return NextResponse.json(
+      { error: "Cross-origin requests are not allowed." },
+      { status: 403 },
+    );
+  }
+
+  const ip = getClientIp(req);
   const quota = checkAndRecordIpQuota(ip, getTodayMY());
   if (!quota.allowed) {
     return NextResponse.json(
@@ -66,14 +77,10 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json(timetableResponseToResult(parsed));
   } catch (err) {
-    return NextResponse.json(
-      {
-        error:
-          err instanceof Error
-            ? err.message
-            : "AI timetable extraction failed.",
-      },
-      { status: 502 },
-    );
+    const safeMsg =
+      err instanceof Error && err.message.startsWith("Lapang's AI")
+        ? err.message
+        : "AI timetable extraction failed.";
+    return NextResponse.json({ error: safeMsg }, { status: 502 });
   }
 }

@@ -9,27 +9,59 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    function isOwner(userId) {
+      return request.auth != null && request.auth.uid == userId;
+    }
+
+    function isValidTimetable(d) {
+      return d.keys().hasOnly(['data', 'rev', 'updatedAt'])
+        && d.keys().hasAll(['data', 'rev', 'updatedAt'])
+        && d.data is map
+        && d.rev is int
+        && d.rev >= 1
+        && d.updatedAt is string
+        && d.updatedAt.size() >= 10
+        && d.updatedAt.size() <= 40;
+    }
+
+    function isValidPlan(d, planId) {
+      return d.keys().hasOnly(['id', 'title', 'data', 'rev', 'createdAt', 'updatedAt'])
+        && d.keys().hasAll(['id', 'title', 'data', 'rev', 'createdAt', 'updatedAt'])
+        && d.id is string
+        && d.id == planId
+        && d.id.size() >= 1
+        && d.id.size() <= 64
+        && d.title is string
+        && d.title.size() >= 1
+        && d.title.size() <= 200
+        && d.data is map
+        && d.rev is int
+        && d.rev >= 1
+        && d.createdAt is string
+        && d.createdAt.size() >= 10
+        && d.createdAt.size() <= 40
+        && d.updatedAt is string
+        && d.updatedAt.size() >= 10
+        && d.updatedAt.size() <= 40;
+    }
+
     // Owner-only user timetable document: users/{uid}/private/timetable
     match /users/{userId}/private/timetable {
-      allow read, delete: if request.auth != null && request.auth.uid == userId;
-      allow create, update: if request.auth != null
-        && request.auth.uid == userId
-        && request.resource.data.keys().hasAll(['data', 'rev', 'updatedAt'])
-        && request.resource.data.rev is int
-        && request.resource.data.rev >= 1;
+      allow read, delete: if isOwner(userId);
+      allow create: if isOwner(userId) && isValidTimetable(request.resource.data);
+      allow update: if isOwner(userId)
+        && isValidTimetable(request.resource.data)
+        && request.resource.data.rev > resource.data.rev;
     }
 
     // Owner-only assignment plans: users/{uid}/plans/{planId}
     match /users/{userId}/plans/{planId} {
-      allow read, delete: if request.auth != null && request.auth.uid == userId;
-      allow create, update: if request.auth != null
-        && request.auth.uid == userId
-        && request.resource.data.keys().hasAll(['id', 'title', 'data', 'rev', 'createdAt', 'updatedAt'])
-        && request.resource.data.title is string
-        && request.resource.data.title.size() >= 1
-        && request.resource.data.title.size() <= 200
-        && request.resource.data.rev is int
-        && request.resource.data.rev >= 1;
+      allow read, delete: if isOwner(userId);
+      allow create: if isOwner(userId) && isValidPlan(request.resource.data, planId);
+      allow update: if isOwner(userId)
+        && isValidPlan(request.resource.data, planId)
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.rev > resource.data.rev;
     }
   }
 }

@@ -12,6 +12,40 @@ interface RateBucket {
 }
 
 const ipBuckets = new Map<string, RateBucket>();
+const MAX_IP_BUCKETS = 10_000;
+
+/**
+ * Extracts a client IP preferring trusted edge headers over raw x-forwarded-for.
+ */
+export function getClientIp(req: Request): string {
+  const trusted =
+    req.headers.get("cf-connecting-ip") ??
+    req.headers.get("x-vercel-forwarded-for")?.split(",")[0] ??
+    req.headers.get("x-real-ip");
+  if (trusted?.trim()) return trusted.trim();
+  const forwarded = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
+  return forwarded || "local";
+}
+
+/**
+ * Rejects cross-site browser requests to server AI proxy routes.
+ */
+export function isSameOriginRequest(req: Request): boolean {
+  const fetchSite = req.headers.get("sec-fetch-site");
+  if (fetchSite && fetchSite !== "same-origin" && fetchSite !== "none") {
+    return false;
+  }
+  const origin = req.headers.get("origin");
+  if (origin) {
+    try {
+      const reqOrigin = new URL(req.url).origin;
+      if (origin !== reqOrigin) return false;
+    } catch {
+      return false;
+    }
+  }
+  return true;
+}
 
 export function checkAndRecordIpQuota(
   ipKey: string,
@@ -21,6 +55,15 @@ export function checkAndRecordIpQuota(
     1,
     Number(process.env.AI_DAILY_LIMIT_PER_IP ?? "25") || 25,
   );
+  if (ipBuckets.size >= MAX_IP_BUCKETS) {
+    for (const [key, bucket] of ipBuckets) {
+      if (bucket.day !== todayStr) ipBuckets.delete(key);
+    }
+    if (ipBuckets.size >= MAX_IP_BUCKETS) {
+      const oldestKey = ipBuckets.keys().next().value;
+      if (oldestKey !== undefined) ipBuckets.delete(oldestKey);
+    }
+  }
   const existing = ipBuckets.get(ipKey);
 
   if (!existing || existing.day !== todayStr) {
@@ -52,7 +95,7 @@ export async function callOpenRouterJson(params: {
   const apiKey = process.env.OPENROUTER_API_KEY;
   if (!apiKey) {
     throw new Error(
-      "OPENROUTER_API_KEY is not configured. Add it to .env.local to enable AI parsing.",
+      "Lapang's AI service is not configured on this server. You can use your own model in Settings or build a plan manually.",
     );
   }
 

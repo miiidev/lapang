@@ -3,6 +3,10 @@
  * Uploaded assignment briefs and timetable PDFs never leave the browser as binary files.
  */
 
+export const MAX_DOC_BYTES = 10 * 1024 * 1024;
+const MAX_PDF_PAGES = 50;
+const MAX_DOCX_XML_CHARS = 5 * 1024 * 1024;
+
 export interface ExtractedDocResult {
   text: string;
   pageCount: number;
@@ -12,6 +16,10 @@ export interface ExtractedDocResult {
 export async function extractPdfTextClient(
   file: File
 ): Promise<ExtractedDocResult> {
+  if (file.size > MAX_DOC_BYTES) {
+    throw new Error("PDF exceeds the 10 MB limit. Trim or compress it first.");
+  }
+
   const pdfjs = await import("pdfjs-dist");
   pdfjs.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.mjs";
 
@@ -20,8 +28,9 @@ export async function extractPdfTextClient(
 
   const pageTexts: string[] = [];
   let totalChars = 0;
+  const pagesToRead = Math.min(doc.numPages, MAX_PDF_PAGES);
 
-  for (let p = 1; p <= doc.numPages; p++) {
+  for (let p = 1; p <= pagesToRead; p++) {
     const page = await doc.getPage(p);
     const content = await page.getTextContent();
 
@@ -62,6 +71,10 @@ export async function extractPdfTextClient(
 export async function extractDocxTextClient(
   file: File
 ): Promise<ExtractedDocResult> {
+  if (file.size > MAX_DOC_BYTES) {
+    throw new Error("DOCX exceeds the 10 MB limit. Trim or compress it first.");
+  }
+
   const JSZip = (await import("jszip")).default;
   const zip = await JSZip.loadAsync(await file.arrayBuffer());
   const docXmlFile = zip.file("word/document.xml");
@@ -70,6 +83,9 @@ export async function extractDocxTextClient(
   }
 
   const xml = await docXmlFile.async("string");
+  if (xml.length > MAX_DOCX_XML_CHARS) {
+    throw new Error("DOCX document content is too large to process safely.");
+  }
   // Preserve table cell boundaries with " | " and paragraph boundaries with "\n"
   const withBreaks = xml
     .replace(/<\/w:tc>/g, " | ")

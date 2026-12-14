@@ -171,26 +171,36 @@ self.addEventListener("fetch", (event) => {
   }
 });
 
+function safeSameOriginUrl(raw) {
+  try {
+    const resolved = new URL(typeof raw === "string" ? raw : "/", self.location.origin);
+    return resolved.origin === self.location.origin ? resolved.href : `${self.location.origin}/`;
+  } catch {
+    return `${self.location.origin}/`;
+  }
+}
+
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   const data = event.notification.data || {};
+  const target = safeSameOriginUrl(data.url);
 
   if (event.action === "snooze") {
     // The page persists the snooze; the full reminder travels in the message
     const reminder = data.reminder;
     event.waitUntil(
       self.clients.matchAll({ type: "window" }).then((clients) => {
-        if (clients.length === 0 || !reminder) return self.clients.openWindow(data.url || "/");
+        if (clients.length === 0 || !reminder) return self.clients.openWindow(target);
         clients.forEach((c) => c.postMessage({ type: "lapang:snooze", reminder }));
       })
     );
     return;
   }
 
-  const target = data.url || "/";
   event.waitUntil(
     self.clients.matchAll({ type: "window" }).then((clients) => {
-      const client = clients.find((c) => new URL(c.url).pathname === new URL(target, self.location.origin).pathname) || clients[0];
+      const targetPath = new URL(target).pathname;
+      const client = clients.find((c) => new URL(c.url).pathname === targetPath) || clients[0];
       if (!client) return self.clients.openWindow(target);
       return client
         .focus()
