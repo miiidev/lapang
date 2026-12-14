@@ -5,6 +5,7 @@ import { Check, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { useLapang } from "@/components/providers/lapang-provider";
 import { CourseChip, SheetFrame } from "@/components/ux/sheet-frame";
+import { useLatchedWhileOpen } from "@/lib/hooks/use-latched-while-open";
 import { COURSE_COLORS } from "@/lib/courseColors";
 import {
   addDays,
@@ -59,6 +60,10 @@ export function CheckinSheet({
     [plans, today],
   );
   const signature = missed.map((m) => m.sessionId).join(",");
+  // Freeze the list once saving starts and while the sheet closes. Saving
+  // ticks sessions done, which shrinks `missed`. Without this, rows vanish
+  // mid-save and the sheet unmounts before its close animation can play.
+  const shown = useLatchedWhileOpen(missed, open && !busy);
 
   useEffect(() => {
     onOpenChange?.(open);
@@ -81,7 +86,7 @@ export function CheckinSheet({
   async function save() {
     setBusy(true);
     try {
-      const done = missed.filter((m) => choices[m.sessionId] === "done");
+      const done = shown.filter((m) => choices[m.sessionId] === "done");
       // toggleSessionDone flips state: only flip sessions that are still undone right now
       const stillUndone = new Set(
         findMissedSessions({ plans, today, now: getNowTimeMY() }).map(
@@ -93,7 +98,7 @@ export function CheckinSheet({
           await toggleSessionDone(m.planId, m.stepId, m.sessionId);
         }
       }
-      const remaining = missed.length - done.length;
+      const remaining = shown.length - done.length;
       if (remaining > 0) {
         const res = await reshufflePlans();
         toast.success(
@@ -111,17 +116,18 @@ export function CheckinSheet({
     }
   }
 
-  if (missed.length === 0) return null;
+  // Stay mounted while the latched list still has rows so the close animation plays.
+  if (missed.length === 0 && shown.length === 0) return null;
 
   return (
     <SheetFrame
       open={open}
       onOpenChange={(next) => (next ? setOpen(true) : close())}
       title="Quick check-in"
-      subtitle={`${missed.length} session${missed.length > 1 ? "s" : ""} passed without a tick. How did ${missed.length > 1 ? "they" : "it"} go?`}
+      subtitle={`${shown.length} session${shown.length > 1 ? "s" : ""} passed without a tick. How did ${shown.length > 1 ? "they" : "it"} go?`}
     >
       <div className="space-y-3">
-        {missed.map((m) => {
+        {shown.map((m) => {
           const current = choices[m.sessionId];
           return (
             <div

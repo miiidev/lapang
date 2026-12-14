@@ -10,7 +10,7 @@ interface SlidingSegmentedProps<T extends string> {
 }
 
 /**
- * Modern flat segmented control with GPU-composited sliding active pill (180ms ease-move).
+ * Modern flat segmented control with GPU-composited sliding active pill (spring transition).
  */
 export function SlidingSegmented<T extends string>({
   options,
@@ -36,9 +36,8 @@ export function SlidingSegmented<T extends string>({
         style={{
           width: `calc((100% - 4px) / ${count})`,
           transform: `translateX(${activeIdx * 100}%)`,
-          transitionTimingFunction: "var(--ease-move)",
         }}
-        className="pointer-events-none absolute top-0.5 bottom-0.5 left-0.5 rounded-[8px] bg-surface transition-transform duration-180"
+        className="pointer-events-none absolute top-0.5 bottom-0.5 left-0.5 rounded-[8px] bg-surface transition-spring"
       />
 
       {options.map((opt) => {

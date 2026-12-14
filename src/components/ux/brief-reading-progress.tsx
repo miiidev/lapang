@@ -60,7 +60,7 @@ export function BriefReadingProgress({ sourceLabel }: { sourceLabel: string }) {
           aria-label="Reading brief"
         >
           <div
-            className="h-full w-full origin-left rounded-full bg-teal transition-transform duration-300"
+            className="h-full w-full origin-left rounded-full bg-teal transition-spring"
             style={{ transform: `scaleX(${progress / 100})` }}
           />
         </div>

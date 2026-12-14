@@ -6,6 +6,7 @@ import { Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { useLapang } from "@/components/providers/lapang-provider";
 import { CourseChip, SheetFrame } from "@/components/ux/sheet-frame";
+import { useLatchedWhileOpen } from "@/lib/hooks/use-latched-while-open";
 import { COURSE_COLORS } from "@/lib/courseColors";
 import { formatDisplayDate, getNowTimeMY, getTodayMY } from "@/lib/dates";
 import {
@@ -42,7 +43,7 @@ export function QuickPickSheet({
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const picks = useMemo(
+  const livePicks = useMemo(
     () =>
       open
         ? rankQuickPicks({
@@ -54,9 +55,9 @@ export function QuickPickSheet({
         : [],
     [open, plans, minutes],
   );
-  const headStart = useMemo(
+  const liveHeadStart = useMemo(
     () =>
-      open && picks.length === 0
+      open && livePicks.length === 0
         ? rankHeadStarts({
             plans,
             minutes,
@@ -64,8 +65,14 @@ export function QuickPickSheet({
             now: getNowTimeMY(),
           })[0]
         : undefined,
-    [open, picks.length, plans, minutes],
+    [open, livePicks.length, plans, minutes],
   );
+  // Picks are emptied when the sheet closes, and they change once a move is
+  // saved. Freeze them while saving and closing, so the sheet doesn't flip to
+  // "Nothing left to pick" or a different step during its close animation.
+  const live = open && !busy;
+  const picks = useLatchedWhileOpen(livePicks, live);
+  const headStart = useLatchedWhileOpen(liveHeadStart, live);
   const best = picks.find((p) => p.sessionId === selectedId) ?? picks[0];
   const others = picks.filter((p) => p !== best).slice(0, MAX_ALTERNATIVES);
 

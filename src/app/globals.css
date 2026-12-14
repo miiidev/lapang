@@ -56,6 +56,10 @@
   --ease-enter: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-move: cubic-bezier(0.25, 1, 0.5, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+
+  /* Spring approximation for transform motion: critically damped, no overshoot */
+  --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+  --duration-spring: 280ms;
 }
 
 /* Dark mode — mirrors the Figma "Lapang Tokens" Dark mode. Flat: no shadows, borders separate surfaces. */
@@ -193,12 +197,30 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* Tactile flat press: 0ms down on :active, 140ms decisive release, kills 300ms mobile delay */
+/*
+ * Spring transform transition. Covers `transform` plus Tailwind v4's
+ * individual `translate` / `scale` / `rotate` properties (translate-x-*,
+ * scale-*, rotate-* utilities don't go through `transform`).
+ */
+@utility transition-spring {
+  transition-property: transform, translate, scale, rotate;
+  transition-duration: var(--duration-spring);
+  transition-timing-function: var(--ease-spring);
+
+  @media (prefers-reduced-motion: reduce) {
+    transition-duration: 0.01ms;
+  }
+}
+
+/* Tactile flat press: 0ms down on :active, spring release on transform, 140ms colour feedback, kills 300ms mobile delay */
 .pressable {
   touch-action: manipulation;
-  transition-property: transform, background-color, border-color, color, opacity;
-  transition-duration: 140ms;
-  transition-timing-function: var(--ease-enter);
+  transition:
+    transform var(--duration-spring) var(--ease-spring),
+    background-color 140ms var(--ease-enter),
+    border-color 140ms var(--ease-enter),
+    color 140ms var(--ease-enter),
+    opacity 140ms var(--ease-enter);
 }
 
 .pressable:active {
@@ -230,6 +252,7 @@ body {
     transition-duration: 0.01ms !important;
   }
   [data-vaul-drawer] {
+    animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
   }
 }

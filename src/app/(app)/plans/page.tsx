@@ -188,9 +188,8 @@ export default function PlansPage() {
                       style={{
                         transform: `scaleX(${ratio})`,
                         backgroundColor: color.dot,
-                        transitionTimingFunction: "var(--ease-enter)",
                       }}
-                      className="h-full w-full origin-left transition-transform duration-220"
+                      className="h-full w-full origin-left transition-spring"
                     />
                   </div>
                   <div className="mt-1.5 flex items-center justify-between font-mono text-[11px] text-ink-subtle">

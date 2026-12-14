@@ -276,7 +276,7 @@ export default function SettingsPage() {
             }`}
           >
             <span
-              className={`block h-4.5 w-4.5 rounded-full bg-surface transition-transform ${
+              className={`block h-4.5 w-4.5 rounded-full bg-surface transition-spring ${
                 animationsOn ? "translate-x-5.5" : "translate-x-1"
               }`}
             />

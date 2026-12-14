@@ -405,9 +405,8 @@ export default function StartBriefPage() {
                   style={{
                     transform: `scaleX(${Math.max(charCount > 0 ? 0.04 : 0, meterRatio)})`,
                     backgroundColor: meterStatus.barColor,
-                    transitionTimingFunction: "var(--ease-enter)",
                   }}
-                  className="h-full w-full origin-left transition-transform duration-200"
+                  className="h-full w-full origin-left transition-spring"
                 />
               </div>
             </div>

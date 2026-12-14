@@ -38,6 +38,7 @@ import {
 } from "@/lib/schedule/move";
 import { durationHours, durationMinutes, timeToMinutes } from "@/lib/schedule/time";
 import { DEFAULT_TIMETABLE_DATA } from "@/lib/schedule/types";
+import { useLatchedWhileOpen } from "@/lib/hooks/use-latched-while-open";
 
 const DAY_LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as const;
 
@@ -93,12 +94,16 @@ function formatDuration(start: string, end: string): string {
  * whenever the user taps a Study Session, Open Lapang Gap, or Fixed Class block.
  */
 export function ScheduleBottomSheet({
-  item,
+  item: openItem,
   onClose,
 }: {
   item: ScheduleSheetItem | null;
   onClose: () => void;
 }) {
+  // Keep showing the last item while the drawer animates closed (see useLatchedWhileOpen).
+  const isOpen = Boolean(openItem);
+  const item = useLatchedWhileOpen(openItem, isOpen);
+
   const {
     plans,
     timetableEnv,
@@ -129,6 +134,20 @@ export function ScheduleBottomSheet({
   const [editEnd, setEditEnd] = useState("11:00");
   const [confirmDeleteClass, setConfirmDeleteClass] = useState(false);
 
+  // Reset when the sheet opens fresh. This covers reopening before the previous
+  // close animation finished, when onAnimationEnd may not have fired yet.
+  const [wasOpen, setWasOpen] = useState(isOpen);
+  if (isOpen !== wasOpen) {
+    setWasOpen(isOpen);
+    if (isOpen) {
+      setSelectedCandidateId(null);
+      setOverrideColor(null);
+      setBusyNoteInput("");
+      setEditingClass(false);
+      setConfirmDeleteClass(false);
+    }
+  }
+
   function startClassEdit(cls: Extract<ScheduleSheetItem, { kind: "class" }>) {
     setEditName(cls.name);
     setEditVenue(cls.venue ?? "");
@@ -143,7 +162,7 @@ export function ScheduleBottomSheet({
   const today = getTodayMY();
   const now = getNowTimeMY();
 
-  const gapCandidates = useMemo(() => {
+  const liveGapCandidates = useMemo(() => {
     if (!item || item.kind !== "gap") return [];
     return listPullCandidatesForGap({
       plans,
@@ -155,6 +174,7 @@ export function ScheduleBottomSheet({
       now,
     });
   }, [item, plans, tt, today, now]);
+  const gapCandidates = useLatchedWhileOpen(liveGapCandidates, isOpen);
 
   const activeCandidateId =
     selectedCandidateId &&
@@ -163,7 +183,7 @@ export function ScheduleBottomSheet({
       : (gapCandidates[0]?.sessionId ?? null);
 
   async function handleToggleDone() {
-    if (!item || item.kind !== "session") return;
+    if (!isOpen || !item || item.kind !== "session") return;
     const wasDone = item.done;
     const { planId, stepId, sessionId, stepTitle } = item;
     onClose();
@@ -182,7 +202,7 @@ export function ScheduleBottomSheet({
   }
 
   async function handlePushOneDay() {
-    if (!item || item.kind !== "session") return;
+    if (!isOpen || !item || item.kind !== "session") return;
     const prevPlans = plans;
     const { planId, stepId, sessionId, stepTitle } = item;
     onClose();
@@ -203,7 +223,7 @@ export function ScheduleBottomSheet({
   }
 
   async function handlePullSelected() {
-    if (!item || item.kind !== "gap") return;
+    if (!isOpen || !item || item.kind !== "gap") return;
     const prevPlans = plans;
     const pulled = pullNextSessionIntoGap({
       plans,
@@ -235,11 +255,10 @@ export function ScheduleBottomSheet({
   }
 
   async function handleBlockGapAsBusy() {
-    if (!item || item.kind !== "gap") return;
+    if (!isOpen || !item || item.kind !== "gap") return;
     const prevTt = tt;
     const { date, start, end } = item;
     const note = busyNoteInput.trim() || "Protected rest / busy";
-    setBusyNoteInput("");
     onClose();
     await blockGapAsBusy(date, start, end, note);
     toast.success(
@@ -257,7 +276,7 @@ export function ScheduleBottomSheet({
 
   async function handleSaveClassEdits(e: React.FormEvent) {
     e.preventDefault();
-    if (!item || item.kind !== "class") return;
+    if (!isOpen || !item || item.kind !== "class") return;
     if (!editName.trim()) {
       toast.error("Class name cannot be empty.");
       return;
@@ -273,17 +292,14 @@ export function ScheduleBottomSheet({
       start: editStart,
       end: editEnd,
     });
-    setEditingClass(false);
     onClose();
     toast.success(`Updated "${editName.trim()}"`);
   }
 
   async function handleDeleteClass() {
-    if (!item || item.kind !== "class") return;
+    if (!isOpen || !item || item.kind !== "class") return;
     const prevTt = tt;
     const { classId, name } = item;
-    setConfirmDeleteClass(false);
-    setEditingClass(false);
     onClose();
     await deleteFixedClass(classId);
     toast.success(`Deleted "${name}"`, {
@@ -297,7 +313,7 @@ export function ScheduleBottomSheet({
   }
 
   async function handleCancelClassToday() {
-    if (!item || item.kind !== "class") return;
+    if (!isOpen || !item || item.kind !== "class") return;
     const prevTt = tt;
     const dur = Math.round(durationHours(item.start, item.end) * 10) / 10;
     const { classId, date, name } = item;
@@ -316,16 +332,19 @@ export function ScheduleBottomSheet({
 
   return (
     <Drawer.Root
-      open={Boolean(item)}
+      open={isOpen}
       onOpenChange={(open) => {
-        if (!open) {
-          setSelectedCandidateId(null);
-          setOverrideColor(null);
-          setBusyNoteInput("");
-          setEditingClass(false);
-          setConfirmDeleteClass(false);
-          onClose();
-        }
+        if (!open) onClose();
+      }}
+      onAnimationEnd={(open) => {
+        // Reset sheet state only once the close animation has finished, so the
+        // content doesn't change size or layout while it slides away.
+        if (open) return;
+        setSelectedCandidateId(null);
+        setOverrideColor(null);
+        setBusyNoteInput("");
+        setEditingClass(false);
+        setConfirmDeleteClass(false);
       }}
     >
       <Drawer.Portal>
